@@ -1,4 +1,6 @@
 // Dramatic transitions: title slams, iris wipes, flashes, shakes, typewriter text, stingers.
+import { sound } from './sound.js';
+
 const layer = () => document.getElementById('fx');
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -27,7 +29,7 @@ export function flash(color = '#fff') {
   setTimeout(() => f.remove(), 700);
 }
 
-export async function slam(title, sub = '', { hold = 1300, tone = 'gold' } = {}) {
+export async function slam(title, sub = '', { hold = 1300, tone = 'gold', boom = true } = {}) {
   const o = document.createElement('div');
   o.className = `slam slam-${tone}`;
   const h = document.createElement('h1');
@@ -57,6 +59,7 @@ export async function slam(title, sub = '', { hold = 1300, tone = 'gold' } = {})
   o.append(h, p);
   layer().append(o);
   await wait(180);
+  if (boom) sound.sfx('slam');
   shake();
   await wait(hold);
   o.classList.add('out');
@@ -74,6 +77,7 @@ export async function iris(swap) {
   layer().append(o);
   await wait(20);
   o.classList.add('closed');
+  sound.sfx('iris');
   await wait(560);
   try {
     await swap();
@@ -106,6 +110,7 @@ export function typewriter(node, text, speed = 16) {
       if (done) return;
       i += text[i] === ' ' ? 2 : 1;
       node.textContent = text.slice(0, i);
+      if (text[i - 1] && text[i - 1] !== ' ') sound.sfx('type');
       if (i >= text.length) finish();
       else setTimeout(step, speed);
     };
@@ -113,26 +118,6 @@ export function typewriter(node, text, speed = 16) {
   });
 }
 
-let audio;
 export function stinger(kind = 'dun') {
-  try {
-    audio = audio || new AudioContext();
-    const notes = kind === 'win' ? [523, 659, 784, 1047] : kind === 'lose' ? [330, 311, 294, 262] : [196, 185, 147];
-    const gap = kind === 'dun' ? 0.32 : 0.16;
-    notes.forEach((freq, i) => {
-      const t = audio.currentTime + i * gap;
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      osc.type = kind === 'win' ? 'triangle' : 'sawtooth';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + (i === notes.length - 1 ? 1.1 : gap));
-      osc.connect(gain).connect(audio.destination);
-      osc.start(t);
-      osc.stop(t + 1.2);
-    });
-  } catch {
-    /* audio unavailable: silent drama */
-  }
+  sound.sfx(kind === 'win' ? 'win' : kind === 'lose' ? 'lose' : 'accuse');
 }

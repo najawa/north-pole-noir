@@ -91,6 +91,7 @@ try {
 
   await page.click('text=Open a new case');
   await page.waitForSelector('.loading');
+  await page.waitForTimeout(700);
   await page.screenshot({ path: join(SHOTS, '03-loading.png') });
   await page.waitForSelector('.slam');
   await page.waitForTimeout(450);

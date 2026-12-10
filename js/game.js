@@ -127,6 +127,7 @@ async function startCase() {
     stop();
     mount();
     state = { ...freshState(), caseData, caseNo: 1000 + Math.floor(Math.random() * 9000) };
+    deps.snow?.setTint('255,255,255');
     deps.snow?.blizzard(1800);
     flash('#fff');
     await slam(`CASE #${state.caseNo}`, caseData.caseTitle);
@@ -316,6 +317,7 @@ async function accuse(id) {
   const right = id === c.culpritId;
   document.querySelectorAll('.accuse button').forEach((b) => { b.disabled = true; });
   sound.sfx('accuse');
+  deps.snow?.blizzard(1500, 4);
   await slam("J'ACCUSE!", `${accused.name}, it was YOU!`, { tone: 'red', hold: 1500, boom: false });
   let stop = () => {};
   await iris(() => { stop = showLoading('Santa gathers everyone in the parlor…'); });
@@ -327,6 +329,7 @@ async function accuse(id) {
     flash(right ? '#f4d35e' : '#e63946');
     sound.sfx(right ? 'win' : 'lose');
     if (right) deps.snow?.blizzard(4000, 6);
+    else deps.snow?.setTint('255,200,200');
     await slam(right ? 'CASE CLOSED' : 'WRONG ELF', right ? 'Christmas is saved!' : 'The real thief is getting away…', { tone: right ? 'gold' : 'red', hold: 1600, boom: false });
     await iris(() => showResult(right, res.text, id));
   } catch (err) {
