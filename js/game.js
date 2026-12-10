@@ -1,5 +1,6 @@
 // Game flow: title -> case board -> interrogations -> accusation -> reveal.
-import { chat } from './ai.js';
+import { activeModel, chat } from './ai.js';
+import { isDemoMode } from './demo.js';
 import { el } from './dom.js';
 import { flash, iris, shake, slam, stinger, typewriter, wait } from './fx.js';
 import { getKey, loadSettings } from './store.js';
@@ -40,21 +41,31 @@ export function initGame(d) {
 
 // Case generation takes 30-60s on large models, so prepare the next case in the background
 // as soon as a key exists. Only one is ever prepared; it is used by the next "Open a new case".
-let prepared = null;
+let prepared = null; // { job: Promise<case>, sig: provider|model|demo }
+function settingsSig() {
+  const s = loadSettings();
+  return `${isDemoMode() ? 'demo' : s.provider}|${activeModel(s).id}`;
+}
+function canPlay() {
+  return isDemoMode() || !!getKey(loadSettings().provider);
+}
 function generateCase() {
   return chat({ system: CASE_SYSTEM, messages: [{ role: 'user', text: caseRequest() }], maxTokens: 8000, effort: 'low', purpose: 'case file' })
     .then((res) => parseCase(res.text));
 }
 export function prepareCase() {
-  if (prepared || !getKey(loadSettings().provider)) return;
-  const job = generateCase();
-  prepared = job;
-  job.catch(() => { if (prepared === job) prepared = null; });
+  if (!canPlay()) return;
+  const sig = settingsSig();
+  if (prepared && prepared.sig === sig) return;
+  // Settings changed since the last case was prepared: the next game should use the new model.
+  const entry = { job: generateCase(), sig };
+  prepared = entry;
+  entry.job.catch(() => { if (prepared === entry) prepared = null; });
 }
 function takeCase() {
-  const job = prepared || generateCase();
+  const entry = prepared && prepared.sig === settingsSig() ? prepared : null;
   prepared = null;
-  return job;
+  return entry ? entry.job : generateCase();
 }
 
 // ---------- screens ----------
@@ -66,8 +77,13 @@ function showTitle() {
       el('p', { class: 'lede', text: 'Something precious has been stolen. Five suspects. Fifteen questions. Every one of them is lying about something.' }),
       el('div', { class: 'cta-row' },
         el('button', { class: 'primary big', onclick: startCase, text: '🔍 Open a new case' }),
-        el('button', { class: 'ghost', onclick: () => deps.openSettings(), text: '⚙︎ AI settings' })),
-      el('p', { class: 'fine', text: 'Bring your own Anthropic or OpenAI key. A case costs roughly 5 to 15 cents on Opus; watch the 💸 meter.' })));
+        el('button', { class: 'ghost', onclick: () => deps.openSettings(), text: '⚙︎ AI settings' }),
+        isDemoMode()
+          ? el('a', { class: 'ghost', href: location.pathname, text: '✖ Exit demo mode' })
+          : el('a', { class: 'ghost', href: '?demo', text: '🎭 Demo case (no key)' })),
+      el('p', { class: 'fine', text: isDemoMode()
+        ? 'Demo mode: a hand-written case, no AI calls, no cost.'
+        : 'Bring your own Anthropic or OpenAI key. A full game costs about 15 to 20 cents on Opus, a fraction of a cent on Haiku; watch the 💸 meter.' })));
   prepareCase();
 }
 
@@ -91,7 +107,7 @@ function showError(err, retry) {
 
 async function startCase() {
   if (state.busy) return;
-  if (!getKey(loadSettings().provider)) {
+  if (!canPlay()) {
     deps.openSettings();
     return;
   }

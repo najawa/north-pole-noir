@@ -1,4 +1,5 @@
 // Provider-neutral chat call with spend tracking. Raw fetch: this is a no-build static SPA.
+import { demoChat, isDemoMode } from './demo.js';
 import { getKey, loadSettings, recordSpend } from './store.js';
 
 // Prices: USD per 1M tokens. Anthropic from the Claude API skill table (cached 2026-11-03);
@@ -127,6 +128,7 @@ async function callOpenAI(key, model, opts) {
  * returns { text, raw, provider, model, cost }
  */
 export async function chat(opts) {
+  if (isDemoMode()) return demoChat(opts);
   const settings = loadSettings();
   const { provider } = settings;
   const key = getKey(provider);

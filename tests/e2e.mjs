@@ -199,6 +199,56 @@ try {
   check('401 shows a clear error', (await p3.textContent('.error-msg')).includes('rejected the API key (401)'));
   await ctx3.close();
 
+  // ---------------- offline demo mode ----------------
+  const ctxD = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const pD = await ctxD.newPage();
+  const errorsD = [];
+  let demoNetworkCalls = 0;
+  pD.on('pageerror', (e) => errorsD.push(e.message));
+  await pD.route(/api\.(anthropic|openai)\.com/, (route) => { demoNetworkCalls++; return route.abort(); });
+  await pD.goto(`${BASE}/?demo`);
+  await pD.click('text=Open a new case');
+  await pD.waitForSelector('.board', { timeout: 15000 });
+  check('demo: board opens with no key', (await pD.locator('.suspect-card').count()) === 5);
+  await pD.locator('.suspect-card').first().click();
+  await pD.waitForSelector('.interrogation');
+  await pD.click('.quick .chip >> nth=1');
+  await pD.waitForSelector('.bubble.assistant:not(.typing-dots)', { timeout: 8000 });
+  await pD.waitForTimeout(2500);
+  check('demo: suspect replies without NERVES tag leaking', !(await pD.textContent('.chat-log')).includes('NERVES'));
+  await pD.click('text=Back to the board');
+  await pD.waitForSelector('.board');
+  await pD.click('.accuse-btn');
+  await pD.waitForSelector('.accuse');
+  await pD.locator('.lineup-card').nth(2).click();
+  await pD.waitForSelector('.result', { timeout: 15000 });
+  check('demo: zero AI network calls', demoNetworkCalls === 0, String(demoNetworkCalls));
+  check('demo: no page errors', errorsD.length === 0, errorsD.join(' | '));
+  await ctxD.close();
+
+  // ---------------- model switch invalidates the prepared case ----------------
+  const ctxM = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const pM = await ctxM.newPage();
+  const caseModels = [];
+  await pM.route('https://api.anthropic.com/v1/messages', (route) => {
+    const body = route.request().postDataJSON();
+    if (body.system.includes('game master')) caseModels.push(body.model);
+    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(anthropicReply(mockText(body.system))) });
+  });
+  await pM.goto(BASE);
+  await pM.click('#settingsBtn');
+  await pM.fill('#apiKey', 'sk-ant-test');
+  await pM.click('#saveSettings');
+  await pM.waitForTimeout(600);
+  await pM.click('#settingsBtn');
+  await pM.selectOption('#model', 'claude-haiku-5-5');
+  await pM.click('#saveSettings');
+  await pM.waitForTimeout(600);
+  await pM.click('text=Open a new case');
+  await pM.waitForSelector('.board', { timeout: 10000 });
+  check('model switch: next case uses the new model', caseModels.at(-1) === 'claude-haiku-5-5' && caseModels.length === 2, caseModels.join(','));
+  await ctxM.close();
+
   // ---------------- mobile ----------------
   const ctx4 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const p4 = await ctx4.newPage();
