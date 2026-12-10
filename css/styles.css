@@ -365,7 +365,7 @@ body.spot::after {
 @keyframes stamp { 0% { opacity: 0; transform: rotate(-20deg) scale(2.8); } 70% { opacity: .95; } 100% { opacity: .9; transform: rotate(-12deg) scale(1); } }
 .result.won .mega { text-shadow: 0 0 50px rgba(244,211,94,.45), 0 6px 0 rgba(0,0,0,.35); }
 .result.lost .mega { text-shadow: 0 0 40px rgba(160,200,255,.35), 0 6px 0 rgba(0,0,0,.35); }
-.result .truth h3 { margin-top: 0; }
+.result .truth h3 { margin: 0 0 30px; } /* leaves room for the stamp so it never covers the culprit line */
 .result .truth p { line-height: 28px; margin: 0 0 8px; }
 .clues li { line-height: 28px; margin-bottom: 0; }
 .result.won .mega { color: var(--gold); }
