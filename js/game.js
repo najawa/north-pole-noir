@@ -162,7 +162,7 @@ function showInterrogation(id) {
       el('button', { class: 'ghost', onclick: () => iris(() => showBoard()), text: '← Back to the board' })),
     el('div', { class: 'chat' },
       log,
-      el('div', { class: 'quick' }, quick.map((q) => el('button', { class: 'chip', disabled: !state.questionsLeft, onclick: () => { input.value = q; send(); }, text: q }))),
+      el('div', { class: 'quick' }, quick.map((q) => el('button', { class: 'chip', disabled: !state.questionsLeft, onclick: () => { if (state.busy) return; input.value = q; send(); }, text: q }))),
       el('div', { class: 'composer' }, input, sendBtn))));
   if (!state.chats[id]?.length) {
     log.append(el('p', { class: 'stage', text: `*${s.name} sits under the lamp, ${s.personality.toLowerCase()}*` }));
