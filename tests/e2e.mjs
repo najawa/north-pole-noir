@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
-const PORT = 8765;
+const PORT = Number(process.env.E2E_PORT) || 8765;
 const BASE = `http://localhost:${PORT}`;
 const SHOTS = join(root, 'tests', 'screenshots');
 mkdirSync(SHOTS, { recursive: true });
@@ -100,6 +100,7 @@ try {
   await page.screenshot({ path: join(SHOTS, '05-board.png'), fullPage: true });
   check('board shows 5 suspects', (await page.locator('.suspect-card').count()) === 5);
   check('case title shown', await page.isVisible('text=The Cold Case of the Cocoa'));
+  check('prefetch: exactly one case-file call for save + open', anthropicRequests.filter((r) => r.body.system.includes('game master')).length === 1);
 
   const first = anthropicRequests[0];
   check('anthropic headers', first.headers['anthropic-version'] === '2026-10-21' && first.headers['anthropic-dangerous-direct-browser-access'] === 'true' && first.headers['x-api-key'] === 'sk-ant-test-123', JSON.stringify({ v: first.headers['anthropic-version'] }));

@@ -38,6 +38,25 @@ export function initGame(d) {
   showTitle();
 }
 
+// Case generation takes 30-60s on large models, so prepare the next case in the background
+// as soon as a key exists. Only one is ever prepared; it is used by the next "Open a new case".
+let prepared = null;
+function generateCase() {
+  return chat({ system: CASE_SYSTEM, messages: [{ role: 'user', text: caseRequest() }], maxTokens: 12000, effort: 'medium', purpose: 'case file' })
+    .then((res) => parseCase(res.text));
+}
+export function prepareCase() {
+  if (prepared || !getKey(loadSettings().provider)) return;
+  const job = generateCase();
+  prepared = job;
+  job.catch(() => { if (prepared === job) prepared = null; });
+}
+function takeCase() {
+  const job = prepared || generateCase();
+  prepared = null;
+  return job;
+}
+
 // ---------- screens ----------
 function showTitle() {
   mount(
@@ -48,7 +67,8 @@ function showTitle() {
       el('div', { class: 'cta-row' },
         el('button', { class: 'primary big', onclick: startCase, text: '🔍 Open a new case' }),
         el('button', { class: 'ghost', onclick: () => deps.openSettings(), text: '⚙︎ AI settings' })),
-      el('p', { class: 'fine', text: 'Bring your own Anthropic or OpenAI key. Each case costs a few cents; watch the 💸 meter.' })));
+      el('p', { class: 'fine', text: 'Bring your own Anthropic or OpenAI key. A case costs roughly 5 to 15 cents on Opus; watch the 💸 meter.' })));
+  prepareCase();
 }
 
 function showLoading(title) {
@@ -79,8 +99,7 @@ async function startCase() {
   let stop = () => {};
   await iris(() => { stop = showLoading('The elves are fabricating a crime…'); });
   try {
-    const res = await chat({ system: CASE_SYSTEM, messages: [{ role: 'user', text: caseRequest() }], maxTokens: 12000, effort: 'medium', purpose: 'case file' });
-    const caseData = parseCase(res.text);
+    const caseData = await takeCase();
     stop();
     mount();
     state = { ...freshState(), caseData, caseNo: 1000 + Math.floor(Math.random() * 9000) };
@@ -99,7 +118,7 @@ async function startCase() {
 function nervesBar(id) {
   const n = state.nerves[id] ?? 0;
   return el('div', { class: 'nerves', title: `Nerves ${n}/10` },
-    el('span', { class: 'nerves-label', text: n >= 8 ? '💦 SWEATING' : n >= 5 ? '😬 rattled' : '😐 calm' }),
+    el('span', { class: 'nerves-label', text: `${n >= 8 ? '💦 SWEATING' : n >= 5 ? '😬 rattled' : n >= 3 ? '🙂 uneasy' : '😐 calm'} · ${n}/10` }),
     el('div', { class: 'nerves-track' }, el('div', { class: `nerves-fill ${n >= 8 ? 'hot' : ''}`, style: `width:${n * 10}%` })));
 }
 
@@ -272,7 +291,7 @@ function showResult(right, speech) {
   const speechNode = el('div', { class: 'speech paper' });
   mount(el('section', { class: `screen result ${right ? 'won' : 'lost'}` },
     el('h1', { class: 'mega small', text: right ? '🎄 Christmas is saved!' : '🥶 The thief escaped' }),
-    el('p', { class: 'kicker', text: `Solved in ${questionsUsed()} of ${MAX_QUESTIONS} questions` }),
+    el('p', { class: 'kicker', text: `${right ? 'Cracked' : 'Accused'} after ${questionsUsed()} of ${MAX_QUESTIONS} questions` }),
     speechNode,
     el('div', { class: 'truth paper' },
       el('h3', { text: '🗂 The truth' }),
@@ -283,5 +302,6 @@ function showResult(right, speech) {
     el('div', { class: 'cta-row' },
       el('button', { class: 'primary big', onclick: startCase, text: '🔍 New case' }),
       el('button', { class: 'ghost', onclick: () => iris(showTitle), text: 'Title screen' }))));
-  typewriter(speechNode, speech, 18);
+  typewriter(speechNode, speech, 7);
+  prepareCase();
 }

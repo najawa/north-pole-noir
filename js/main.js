@@ -1,7 +1,7 @@
 // Boot: snow, settings dialog, spend HUD, then the game.
 import { PROVIDERS, activeModel } from './ai.js';
 import { el, money } from './dom.js';
-import { initGame } from './game.js';
+import { initGame, prepareCase } from './game.js';
 import { startSnow } from './snow.js';
 import { forgetKey, getKey, loadSettings, loadSpend, resetSpend, saveSettings, setKey } from './store.js';
 
@@ -69,6 +69,7 @@ $('settingsForm').addEventListener('submit', (e) => {
   }
   if (!key) forgetKey(provider);
   refreshProviderLabel();
+  prepareCase();
 });
 
 // ---------- spend HUD ----------

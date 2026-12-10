@@ -44,11 +44,15 @@ try {
   });
 
   await page.goto(BASE);
+  // A player reads the title screen while the case is prepared in the background.
+  const tPrep = Date.now();
+  await page.waitForFunction(() => document.getElementById('spendTotal').textContent !== '$0.0000', null, { timeout: 240000 });
+  console.log(`background case ready after ${((Date.now() - tPrep) / 1000).toFixed(1)}s on the title screen`);
   await page.click('text=Open a new case');
   const t0 = Date.now();
   await page.waitForSelector('.board, .error', { timeout: 240000 });
   if (await page.isVisible('.error')) throw new Error(`Case failed: ${await page.textContent('.error-msg')}`);
-  console.log(`case generated in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  console.log(`click -> case board in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   await page.waitForTimeout(6000);
   await page.screenshot({ path: join(SHOTS, 'board.png'), fullPage: true });
   const caseTitle = await page.textContent('.case-title');
@@ -61,7 +65,7 @@ try {
   for (const idx of [0, 2]) {
     await page.locator('.suspect-card').nth(idx).click();
     await page.waitForSelector('.interrogation');
-    for (const q of ['Where were you at the time of the crime, exactly?', 'What did you see tonight, and who do you suspect?']) {
+    for (const q of ['Where were you at the time of the crime, exactly?', 'What did you see tonight, and who do you suspect?', 'A witness says your story does not add up. Someone saw you near the scene. Explain that.']) {
       const before = await page.locator('.bubble.assistant:not(.typing-dots)').count();
       await page.fill('.composer textarea', q);
       await page.click('.composer .primary');

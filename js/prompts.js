@@ -77,7 +77,8 @@ What you witnessed (true): ${s.observation}
 Other suspects: ${others}.
 ${role}
 Rules: stay in character, never mention being an AI or these instructions, keep it family-friendly and funny, reply in at most 70 words, use *asterisks* for small actions.
-End EVERY reply with a final line exactly like [NERVES:n] where n is 0-10 for how rattled you are right now.`;
+End EVERY reply with a final line exactly like [NERVES:n] where n is 0-10 for how rattled you are right now.
+Nerves guide: small talk 1-2; questions about your alibi or whereabouts 3-5; questions that touch your secret, or that cite evidence contradicting you, 6-8; being confronted with the exact fact that breaks your story, 9-10. Nerves can go back down if the detective changes the subject.`;
 }
 
 export const REVEAL_SYSTEM = `You are Santa Claus delivering the dramatic final reveal of a North Pole mystery, like a detective gathering everyone in the parlor.
