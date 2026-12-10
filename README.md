@@ -37,16 +37,18 @@ Figures from a live run on Claude Opus 5.5 (estimates from the 💸 HUD):
 
 Only one case is prepared at a time, and the next **Open a new case** uses it. If it is ready, the board opens in about 4 seconds. If it is still being written, the loading screen waits for it.
 
-**Cost implication:** that background case is billed even if you never play it. Saving a key and closing the tab, or finishing a game and leaving, each spend about one case file (about $0.11 on Opus 5.5). Pick Claude Haiku 5.5 or a cheap OpenAI model to make this negligible. A case prepared before you change models is still used for the next game; reload the page to prepare one on the new model.
+**Cost implication:** that background case is billed even if you never play it. Saving a key and closing the tab, or finishing a game and leaving, each spend about one case file (about $0.11 on Opus 5.5). Pick Claude Haiku 5.5 or a cheap OpenAI model to make this negligible. If you change provider or model after a case was prepared, that case is discarded and a new one is written on the new model (the discarded one is still billed).
 
 ## Features
 
 - **Bring your own key.** No backend: the browser calls the provider directly. See [Security](#security).
 - **Spend HUD (💸).** Running total, tokens in and out, a breakdown by model, recent calls, and a reset button. Costs are estimated from the token usage each API response reports times list price (cached input at 10%). Your provider's dashboard is the source of truth.
-- **Drama.** Falling snow with blizzard bursts, iris-wipe transitions, slamming title cards with screen shake, typewriter text, a red flash on a sweating suspect, and Web Audio stingers.
+- **Streaming replies.** Suspects' answers stream in word by word as the model writes them.
+- **Drama.** Layered snow with blizzard bursts, iris wipes that open from where you clicked, letter-by-letter title slams with screen shake, a swinging interrogation lamp, a red flash on a sweating suspect.
+- **Sound (🔊 in the HUD).** A synthesized music-box score with distant sleigh bells, plus effects for slams, wipes, typing, the accusation and the verdict. All Web Audio, no audio files. Mute is remembered.
+- **Share card (📸).** The result screen renders a 1200x630 case-file image to share or download.
+- **Offline demo mode.** Open `/?demo` (or the title-screen link) to play a hand-written case with no key, no AI calls and no cost.
 - **Mobile-friendly.** Works at phone width and respects `prefers-reduced-motion`.
-
-Planned, not in this build: offline demo mode, streaming replies, a share card, a sound toggle.
 
 ## Models
 

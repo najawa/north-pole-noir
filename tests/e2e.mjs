@@ -267,6 +267,50 @@ try {
   check('late reply: no page errors', errorsL.length === 0, errorsL.join(' | '));
   await ctxL.close();
 
+  // ---------------- streamed suspect reply (real SSE body) ----------------
+  const ctxS = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const pS = await ctxS.newPage();
+  const errorsS = [];
+  pS.on('pageerror', (e) => errorsS.push(e.message));
+  const sse = (text) => {
+    const ev = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+    const parts = text.match(/.{1,7}/gs);
+    return ev('message_start', { message: { id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [], usage: { input_tokens: 900, output_tokens: 1 } } })
+      + ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
+      + parts.map((t) => ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: t } })).join('')
+      + ev('content_block_stop', { index: 0 })
+      + ev('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 60 } })
+      + ev('message_stop', {});
+  };
+  let streamReqs = 0;
+  await pS.route('https://api.anthropic.com/v1/messages', (route) => {
+    const body = route.request().postDataJSON();
+    if (body.stream) {
+      streamReqs++;
+      return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'text/event-stream', body: sse('Streamed alibi: I was polishing bells all night, ask anyone. [NERVES:6]') });
+    }
+    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(anthropicReply(mockText(body.system))) });
+  });
+  await pS.goto(BASE);
+  await pS.click('#settingsBtn');
+  await pS.fill('#apiKey', 'sk-ant-test');
+  await pS.click('#saveSettings');
+  await pS.click('text=Open a new case');
+  await pS.waitForSelector('.board', { timeout: 10000 });
+  await pS.waitForTimeout(800);
+  await pS.locator('.suspect-card').first().click();
+  await pS.waitForSelector('.interrogation');
+  await pS.fill('.composer textarea', 'Where were you?');
+  await pS.click('.composer .primary');
+  await pS.waitForFunction(() => document.querySelector('.chat-log').textContent.includes('ask anyone.'), null, { timeout: 8000 });
+  const logText = await pS.textContent('.chat-log');
+  check('stream: suspect call sent with stream:true', streamReqs === 1, String(streamReqs));
+  check('stream: reply rendered, tag hidden', logText.includes('polishing bells') && !logText.includes('NERVES'));
+  check('stream: nerves updated from streamed tag', (await pS.textContent('.profile .nerves-label')).includes('6/10'));
+  check('stream: spend recorded', (await pS.textContent('#spendTotal')) !== '$0.0000');
+  check('stream: no page errors', errorsS.length === 0, errorsS.join(' | '));
+  await ctxS.close();
+
   // ---------------- model switch invalidates the prepared case ----------------
   const ctxM = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const pM = await ctxM.newPage();

@@ -246,8 +246,17 @@ async function ask(s, input, log, sendBtn) {
   const typing = typingBubble(s);
   log.append(typing);
   log.scrollTop = log.scrollHeight;
+  const typingP = typing.querySelector('p');
+  let streamed = false;
+  // Stream the reply into the typing bubble. Hide a half-arrived "[NERVES:..." tag at the tail.
+  const onText = (_delta, full) => {
+    streamed = true;
+    typing.classList.remove('typing-dots');
+    typingP.textContent = splitNerves(full.replace(/\[[^\]]*$/, '')).reply;
+    if (log.isConnected) log.scrollTop = log.scrollHeight;
+  };
   try {
-    const res = await chat({ system: suspectSystem(state.caseData, s), messages: history, maxTokens: 1500, effort: 'low', purpose: `interrogate ${s.name}` });
+    const res = await chat({ system: suspectSystem(state.caseData, s), messages: history, maxTokens: 1500, effort: 'low', purpose: `interrogate ${s.name}`, onText });
     const reply = { role: 'assistant', text: res.text, raw: res.raw, provider: res.provider };
     const { reply: said, nerves } = splitNerves(res.text);
     const prev = state.nerves[s.id] ?? 0;
@@ -262,11 +271,16 @@ async function ask(s, input, log, sendBtn) {
       if (viewing === s.id) showInterrogation(s.id);
       return;
     }
-    typing.remove();
-    const node = bubble(reply, s);
-    log.append(node);
-    const p = node.querySelector('p');
-    const typed = typewriter(p, said, 14);
+    let typed = Promise.resolve();
+    if (streamed) {
+      typing.classList.remove('typing-dots'); // the streamed bubble is the final bubble
+      typingP.textContent = said;
+    } else {
+      typing.remove();
+      const node = bubble(reply, s);
+      log.append(node);
+      typed = typewriter(node.querySelector('p'), said, 14);
+    }
     log.scrollTop = log.scrollHeight;
     document.getElementById('nervesSlot')?.replaceChildren(nervesBar(s.id));
     document.querySelectorAll('.q-chip').forEach((chip) => chip.replaceWith(questionChip()));

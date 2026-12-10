@@ -320,7 +320,6 @@ describe('ai.chat (Anthropic)', () => {
   });
 
   test('refusal is still billed, so it is recorded in the spend ledger',
-    { todo: 'bug: ai.js:89 refusal throws before chat() reaches recordSpend (ai.js:142), so billed tokens are not counted' },
     async () => {
       stubFetch(anthropicOK({ input_tokens: 10, output_tokens: 2 }, { stop_reason: 'refusal', content: [] }));
       await chat(opts).catch(() => {});
