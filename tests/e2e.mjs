@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+// Multiplies every wait limit (not the checks) for slow or heavily loaded machines: E2E_SLOW=3
+const SLOW = Number(process.env.E2E_SLOW) || 1;
 const PORT = Number(process.env.E2E_PORT) || 8765;
 const BASE = `http://localhost:${PORT}`;
 const SHOTS = join(root, 'tests', 'screenshots');
@@ -55,9 +57,10 @@ const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '1
 await new Promise((r) => setTimeout(r, 900));
 
 const browser = await chromium.launch();
+const newCtx = async (opts) => { const c = await browser.newContext(opts); c.setDefaultTimeout(30000 * SLOW); c.setDefaultNavigationTimeout(30000 * SLOW); return c; };
 try {
   // ---------------- desktop, Anthropic ----------------
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const ctx = await newCtx({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -96,7 +99,7 @@ try {
   await page.waitForSelector('.slam');
   await page.waitForTimeout(450);
   await page.screenshot({ path: join(SHOTS, '04-case-slam.png') });
-  await page.waitForSelector('.board', { timeout: 10000 });
+  await page.waitForSelector('.board', { timeout: 10000 * SLOW });
   await page.waitForTimeout(3500);
   await page.screenshot({ path: join(SHOTS, '05-board.png'), fullPage: true });
   check('board shows 5 suspects', (await page.locator('.suspect-card').count()) === 5);
@@ -115,7 +118,7 @@ try {
   await page.waitForTimeout(500);
   await page.fill('.composer textarea', 'Where were you at 11:47?');
   await page.click('.composer .primary');
-  await page.waitForSelector('.slam, .bubble.assistant:not(.typing-dots)', { timeout: 8000 });
+  await page.waitForSelector('.slam, .bubble.assistant:not(.typing-dots)', { timeout: 8000 * SLOW });
   await page.waitForTimeout(2500);
   await page.screenshot({ path: join(SHOTS, '06-interrogation.png') });
   check('suspect replied without NERVES tag', !(await page.textContent('.chat-log')).includes('[NERVES'));
@@ -147,7 +150,7 @@ try {
   await page.waitForSelector('.slam-red');
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(SHOTS, '09-jaccuse.png') });
-  await page.waitForSelector('.result', { timeout: 15000 });
+  await page.waitForSelector('.result', { timeout: 15000 * SLOW });
   await page.waitForTimeout(4000);
   await page.screenshot({ path: join(SHOTS, '10-result.png'), fullPage: true });
   check('correct accusation wins', await page.isVisible('text=Christmas is saved!'));
@@ -156,7 +159,7 @@ try {
   await ctx.close();
 
   // ---------------- OpenAI path + wrong accusation ----------------
-  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx2 = await newCtx({ viewport: { width: 1280, height: 800 } });
   const p2 = await ctx2.newPage();
   const errors2 = [];
   p2.on('pageerror', (e) => errors2.push(e.message));
@@ -173,21 +176,21 @@ try {
   await p2.fill('#apiKey', 'sk-openai-test');
   await p2.click('#saveSettings');
   await p2.click('text=Open a new case');
-  await p2.waitForSelector('.board', { timeout: 10000 });
+  await p2.waitForSelector('.board', { timeout: 10000 * SLOW });
   check('openai: bearer auth + model', openaiReqs[0].headers.authorization === 'Bearer sk-openai-test' && openaiReqs[0].body.model === 'gpt-6.2-astra');
   // 1000*$8/M + 500*$40/M = 0.008 + 0.02 = 0.028
   check('openai: spend = $0.028', (await p2.textContent('#spendTotal')) === '$0.028', await p2.textContent('#spendTotal'));
   await p2.click('.accuse-btn');
   await p2.waitForSelector('.accuse');
   await p2.locator('.lineup-card', { hasText: 'Blitzen' }).click();
-  await p2.waitForSelector('.result', { timeout: 15000 });
+  await p2.waitForSelector('.result', { timeout: 15000 * SLOW });
   await p2.waitForTimeout(1500);
   check('wrong accusation loses', await p2.isVisible('text=The thief escaped'));
   check('openai: no page errors', errors2.length === 0, errors2.join(' | '));
   await ctx2.close();
 
   // ---------------- API error surfaces with evidence ----------------
-  const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx3 = await newCtx({ viewport: { width: 1280, height: 800 } });
   const p3 = await ctx3.newPage();
   await p3.route('https://api.anthropic.com/v1/messages', (route) => route.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }) }));
   await p3.goto(BASE);
@@ -195,26 +198,27 @@ try {
   await p3.fill('#apiKey', 'sk-bad');
   await p3.click('#saveSettings');
   await p3.click('text=Open a new case');
-  await p3.waitForSelector('.error', { timeout: 8000 });
+  await p3.waitForSelector('.error', { timeout: 8000 * SLOW });
   await p3.screenshot({ path: join(SHOTS, '11-error.png') });
   check('401 shows a clear error', (await p3.textContent('.error-msg')).includes('rejected the API key (401)'));
   await ctx3.close();
 
   // ---------------- offline demo mode ----------------
-  const ctxD = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctxD = await newCtx({ viewport: { width: 1280, height: 800 } });
   const pD = await ctxD.newPage();
+  await pD.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort()); // no screenshots here: keep these checks off the network
   const errorsD = [];
   let demoNetworkCalls = 0;
   pD.on('pageerror', (e) => errorsD.push(e.message));
   await pD.route(/api\.(anthropic|openai)\.com/, (route) => { demoNetworkCalls++; return route.abort(); });
   await pD.goto(`${BASE}/?demo`);
   await pD.click('text=Open a new case');
-  await pD.waitForSelector('.board', { timeout: 15000 });
+  await pD.waitForSelector('.board', { timeout: 15000 * SLOW });
   check('demo: board opens with no key', (await pD.locator('.suspect-card').count()) === 5);
   await pD.locator('.suspect-card').first().click();
   await pD.waitForSelector('.interrogation');
   await pD.click('.quick .chip >> nth=1');
-  await pD.waitForSelector('.bubble.assistant:not(.typing-dots)', { timeout: 8000 });
+  await pD.waitForSelector('.bubble.assistant:not(.typing-dots)', { timeout: 8000 * SLOW });
   await pD.waitForTimeout(2500);
   check('demo: suspect replies without NERVES tag leaking', !(await pD.textContent('.chat-log')).includes('NERVES'));
   await pD.click('text=Back to the board');
@@ -222,14 +226,15 @@ try {
   await pD.click('.accuse-btn');
   await pD.waitForSelector('.accuse');
   await pD.locator('.lineup-card').nth(2).click();
-  await pD.waitForSelector('.result', { timeout: 15000 });
+  await pD.waitForSelector('.result', { timeout: 15000 * SLOW });
   check('demo: zero AI network calls', demoNetworkCalls === 0, String(demoNetworkCalls));
   check('demo: no page errors', errorsD.length === 0, errorsD.join(' | '));
   await ctxD.close();
 
   // ---------------- late reply lands on the right suspect ----------------
-  const ctxL = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctxL = await newCtx({ viewport: { width: 1280, height: 800 } });
   const pL = await ctxL.newPage();
+  await pL.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort()); // no screenshots here: keep these checks off the network
   const errorsL = [];
   pL.on('pageerror', (e) => errorsL.push(e.message));
   await pL.route('https://api.anthropic.com/v1/messages', async (route) => {
@@ -242,7 +247,7 @@ try {
   await pL.fill('#apiKey', 'sk-ant-test');
   await pL.click('#saveSettings');
   await pL.click('text=Open a new case');
-  await pL.waitForSelector('.board', { timeout: 10000 });
+  await pL.waitForSelector('.board', { timeout: 10000 * SLOW });
   await pL.waitForTimeout(800);
   await pL.locator('.suspect-card', { hasText: 'Pepper' }).click();
   await pL.waitForSelector('.interrogation');
@@ -268,8 +273,9 @@ try {
   await ctxL.close();
 
   // ---------------- streamed suspect reply (real SSE body) ----------------
-  const ctxS = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctxS = await newCtx({ viewport: { width: 1280, height: 800 } });
   const pS = await ctxS.newPage();
+  await pS.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort()); // no screenshots here: keep these checks off the network
   const errorsS = [];
   pS.on('pageerror', (e) => errorsS.push(e.message));
   const sse = (text) => {
@@ -296,13 +302,13 @@ try {
   await pS.fill('#apiKey', 'sk-ant-test');
   await pS.click('#saveSettings');
   await pS.click('text=Open a new case');
-  await pS.waitForSelector('.board', { timeout: 10000 });
+  await pS.waitForSelector('.board', { timeout: 10000 * SLOW });
   await pS.waitForTimeout(800);
   await pS.locator('.suspect-card').first().click();
   await pS.waitForSelector('.interrogation');
   await pS.fill('.composer textarea', 'Where were you?');
   await pS.click('.composer .primary');
-  await pS.waitForFunction(() => document.querySelector('.chat-log').textContent.includes('ask anyone.'), null, { timeout: 8000 });
+  await pS.waitForFunction(() => document.querySelector('.chat-log').textContent.includes('ask anyone.'), null, { timeout: 8000 * SLOW });
   const logText = await pS.textContent('.chat-log');
   check('stream: suspect call sent with stream:true', streamReqs === 1, String(streamReqs));
   check('stream: reply rendered, tag hidden', logText.includes('polishing bells') && !logText.includes('NERVES'));
@@ -312,8 +318,9 @@ try {
   await ctxS.close();
 
   // ---------------- model switch invalidates the prepared case ----------------
-  const ctxM = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctxM = await newCtx({ viewport: { width: 1280, height: 800 } });
   const pM = await ctxM.newPage();
+  await pM.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort()); // no screenshots here: keep these checks off the network
   const caseModels = [];
   await pM.route('https://api.anthropic.com/v1/messages', (route) => {
     const body = route.request().postDataJSON();
@@ -330,12 +337,12 @@ try {
   await pM.click('#saveSettings');
   await pM.waitForTimeout(600);
   await pM.click('text=Open a new case');
-  await pM.waitForSelector('.board', { timeout: 10000 });
+  await pM.waitForSelector('.board', { timeout: 10000 * SLOW });
   check('model switch: next case uses the new model', caseModels.at(-1) === 'claude-haiku-5-5' && caseModels.length === 2, caseModels.join(','));
   await ctxM.close();
 
   // ---------------- mobile ----------------
-  const ctx4 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const ctx4 = await newCtx({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const p4 = await ctx4.newPage();
   await p4.route('https://api.anthropic.com/v1/messages', (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(anthropicReply(mockText(route.request().postDataJSON().system))) }));
   await p4.goto(BASE);
@@ -347,7 +354,7 @@ try {
   await p4.fill('#apiKey', 'sk-ant-test');
   await p4.click('#saveSettings');
   await p4.click('text=Open a new case');
-  await p4.waitForSelector('.board', { timeout: 10000 });
+  await p4.waitForSelector('.board', { timeout: 10000 * SLOW });
   await p4.waitForTimeout(3000);
   await p4.screenshot({ path: join(SHOTS, '13-mobile-board.png'), fullPage: true });
   check('mobile board: no horizontal scroll', (await overflow()) <= 0, String(await overflow()));
