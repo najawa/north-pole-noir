@@ -1,0 +1,132 @@
+// Boot: snow, settings dialog, spend HUD, then the game.
+import { PROVIDERS, activeModel } from './ai.js';
+import { el, money } from './dom.js';
+import { initGame } from './game.js';
+import { startSnow } from './snow.js';
+import { forgetKey, getKey, loadSettings, loadSpend, resetSpend, saveSettings, setKey } from './store.js';
+
+const $ = (id) => document.getElementById(id);
+const snow = startSnow($('snow'));
+
+// ---------- settings ----------
+function fillModels(provider, selected) {
+  const options = PROVIDERS[provider].models.map((m) => el('option', { value: m.id, text: `${m.name} · $${m.inPrice}/$${m.outPrice} per 1M` }));
+  $('model').replaceChildren(...options, el('option', { value: 'custom', text: 'Custom model…' }));
+  $('model').value = selected;
+  $('customModel').hidden = selected !== 'custom';
+}
+
+function openSettings() {
+  const s = loadSettings();
+  $('provider').value = s.provider;
+  $('apiKey').value = getKey(s.provider);
+  fillModels(s.provider, s.model[s.provider]);
+  $('customId').value = s.custom.id;
+  $('customIn').value = s.custom.inPrice;
+  $('customOut').value = s.custom.outPrice;
+  $('settings').showModal();
+}
+
+function refreshProviderLabel() {
+  const s = loadSettings();
+  const has = !!getKey(s.provider);
+  $('providerLabel').textContent = has ? `${PROVIDERS[s.provider].label} · ${activeModel(s).id}` : 'Add API key';
+  $('settingsBtn').classList.toggle('needs-key', !has);
+}
+
+$('provider').addEventListener('change', () => {
+  const s = loadSettings();
+  const p = $('provider').value;
+  $('apiKey').value = getKey(p);
+  fillModels(p, s.model[p]);
+});
+$('model').addEventListener('change', () => { $('customModel').hidden = $('model').value !== 'custom'; });
+$('toggleKey').addEventListener('click', () => {
+  const show = $('apiKey').type === 'password';
+  $('apiKey').type = show ? 'text' : 'password';
+  $('toggleKey').textContent = show ? 'Hide' : 'Show';
+});
+$('closeSettings').addEventListener('click', () => $('settings').close());
+$('forgetKey').addEventListener('click', () => {
+  forgetKey($('provider').value);
+  $('apiKey').value = '';
+  refreshProviderLabel();
+});
+$('settingsForm').addEventListener('submit', (e) => {
+  const provider = $('provider').value;
+  const key = $('apiKey').value.trim();
+  const prev = loadSettings();
+  saveSettings({
+    ...prev,
+    provider,
+    model: { ...prev.model, [provider]: $('model').value },
+    custom: { id: $('customId').value.trim(), inPrice: +$('customIn').value || 0, outPrice: +$('customOut').value || 0 },
+  });
+  if (key && !setKey(provider, key)) {
+    e.preventDefault();
+    alert('Cookies are blocked here. Serve the game over http (see README), not file://.');
+    return;
+  }
+  if (!key) forgetKey(provider);
+  refreshProviderLabel();
+});
+
+// ---------- spend HUD ----------
+function renderSpend(spend = loadSpend()) {
+  const calls = spend.calls;
+  const total = calls.reduce((t, c) => t + c.cost, 0);
+  const tokIn = calls.reduce((t, c) => t + c.inTokens, 0);
+  const tokOut = calls.reduce((t, c) => t + c.outTokens, 0);
+  $('spendTotal').textContent = money(total);
+
+  const byModel = calls.reduce((acc, c) => {
+    const row = acc[c.model] || { calls: 0, cost: 0 };
+    return { ...acc, [c.model]: { calls: row.calls + 1, cost: row.cost + c.cost } };
+  }, {});
+
+  $('spendPanel').replaceChildren(
+    el('div', { class: 'spend-total' }, el('span', { text: 'Total spend' }), el('strong', { text: money(total) })),
+    el('div', { class: 'spend-stats' },
+      el('div', {}, el('b', { text: String(calls.length) }), el('span', { text: 'calls' })),
+      el('div', {}, el('b', { text: tokIn.toLocaleString() }), el('span', { text: 'tokens in' })),
+      el('div', {}, el('b', { text: tokOut.toLocaleString() }), el('span', { text: 'tokens out' }))),
+    el('h4', { text: 'By model' }),
+    Object.keys(byModel).length
+      ? el('table', {}, Object.entries(byModel).map(([m, r]) => el('tr', {}, el('td', { text: m }), el('td', { text: `${r.calls}×` }), el('td', { text: money(r.cost) }))))
+      : el('p', { class: 'fine', text: 'No calls yet.' }),
+    el('h4', { text: 'Recent calls' }),
+    el('ol', { class: 'recent' }, calls.slice(-8).reverse().map((c) => el('li', {},
+      el('span', { text: c.purpose }),
+      el('span', { class: 'fine', text: `${c.inTokens}→${c.outTokens} tok` }),
+      el('b', { text: money(c.cost) })))),
+    el('p', { class: 'fine', text: 'Estimated from token usage × list price. Your provider dashboard is the source of truth.' }),
+    el('button', { class: 'ghost danger small', onclick: () => resetSpend(), text: 'Reset meter' }));
+
+  $('spendBtn').classList.remove('bump');
+  void $('spendBtn').offsetWidth;
+  if (calls.length) $('spendBtn').classList.add('bump');
+}
+
+$('spendBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const open = $('spendPanel').hidden;
+  $('spendPanel').hidden = !open;
+  $('spendBtn').setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('click', (e) => {
+  if (!$('spendPanel').hidden && !e.target.closest('.spend-wrap')) {
+    $('spendPanel').hidden = true;
+    $('spendBtn').setAttribute('aria-expanded', 'false');
+  }
+});
+window.addEventListener('spend', (e) => renderSpend(e.detail));
+$('settingsBtn').addEventListener('click', openSettings);
+
+renderSpend();
+refreshProviderLabel();
+initGame({
+  snow,
+  openSettings: () => {
+    openSettings();
+  },
+});

@@ -1,0 +1,233 @@
+// End-to-end run with mocked AI providers (no real key, no spend).
+// Usage: PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core node tests/e2e.mjs
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const PORT = 8765;
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = join(root, 'tests', 'screenshots');
+mkdirSync(SHOTS, { recursive: true });
+
+const CASE = {
+  caseTitle: 'The Cold Case of the Cocoa',
+  crime: "Mrs. Claus's secret cocoa recipe was stolen from the Kitchen Vault.",
+  location: 'Kitchen Vault',
+  timeOfCrime: '11:47 PM',
+  openingNarration: 'The snow fell like bad alibis. Somebody took the cocoa recipe, and the North Pole had gone colder than my coffee. Five elves, one vault, zero marshmallows.',
+  initialClues: ['A mitten print on the vault door, size XS.', 'Glitter trail leading to the reindeer stables.', 'The sepia camera shows a blurry hat with a bell.'],
+  suspects: [
+    { id: 's1', name: 'Jingle McTwist', role: 'Head of Wrapping', emoji: '🎁', look: 'Tape on every finger', personality: 'Fast-talking and dramatic', alibi: 'Wrapping in Hall B', secret: 'Cannot tie a bow', observation: 'Saw Pepper near the vault at 11:40', tell: 'says "honestly"' },
+    { id: 's2', name: 'Pepper Frostwhistle', role: 'Cocoa Taster', emoji: '☕', look: 'Marshmallow in her pocket', personality: 'Overly calm, too calm', alibi: 'Asleep in the dorm', secret: 'Prefers tea', observation: 'Heard bells in the hall', tell: 'hums' },
+    { id: 's3', name: 'Blitzen', role: 'Reindeer, retired', emoji: '🦌', look: 'Sunglasses at night', personality: 'Speaks in riddles', alibi: 'Stables all night', secret: 'Afraid of heights', observation: 'Saw a glittery elf at 11:45', tell: 'snorts' },
+    { id: 's4', name: 'Holly Sprockets', role: 'Toy Engineer', emoji: '🔧', look: 'Goggles, grease', personality: 'Nerdy and literal', alibi: 'Fixing the conveyor', secret: 'Broke the conveyor', observation: 'Camera went sepia at 11:30', tell: 'adjusts goggles' },
+    { id: 's5', name: 'Nutmeg Snow', role: 'Mailroom Clerk', emoji: '✉️', look: 'Covered in stamps', personality: 'Gossipy', alibi: 'Sorting letters', secret: 'Reads the letters', observation: 'Pepper was not in the dorm at 11:30', tell: 'licks a stamp' },
+  ],
+  culpritId: 's2',
+  motive: 'She wanted to replace cocoa with tea.',
+  method: 'Used her taster badge to open the vault.',
+  contradiction: 'Nutmeg saw that the dorm was empty at 11:30.',
+};
+
+function anthropicReply(text) {
+  return { id: 'msg_mock', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text }], usage: { input_tokens: 1200, output_tokens: 600 } };
+}
+
+function mockText(system) {
+  if (system.includes('game master')) return JSON.stringify(CASE);
+  if (system.includes('Santa Claus delivering')) return 'Ho ho HOLD IT! Gather round, elves.\n\nOur detective saw through the marshmallows. Pepper Frostwhistle, you swapped the cocoa for TEA!\n\nChristmas is saved.';
+  if (system.startsWith('You are Pepper')) return '*hums nervously* I was ASLEEP. In the dorm. The whole time. *hums louder*\n[NERVES:9]';
+  return '*shrugs* I saw nothing, detective. Ask Pepper.\n[NERVES:3]';
+}
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` :: ${detail}` : ''}`);
+};
+
+const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+await new Promise((r) => setTimeout(r, 900));
+
+const browser = await chromium.launch();
+try {
+  // ---------------- desktop, Anthropic ----------------
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('fonts.g')) errors.push(m.text()); });
+
+  const anthropicRequests = [];
+  await page.route('https://api.anthropic.com/v1/messages', async (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+    const body = req.postDataJSON();
+    anthropicRequests.push({ headers: req.headers(), body });
+    await new Promise((r) => setTimeout(r, 400));
+    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(anthropicReply(mockText(body.system))) });
+  });
+
+  await page.goto(BASE);
+  await page.waitForSelector('.title-screen');
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: join(SHOTS, '01-title.png') });
+  check('title renders', await page.isVisible('text=Heist'));
+  check('settings button asks for key', (await page.textContent('#providerLabel')).includes('Add API key'));
+
+  await page.click('text=Open a new case');
+  check('no key -> settings dialog opens', await page.isVisible('#settings[open]'));
+  await page.fill('#apiKey', 'sk-ant-test-123');
+  await page.screenshot({ path: join(SHOTS, '02-settings.png') });
+  await page.click('#saveSettings');
+  const cookies = await ctx.cookies();
+  check('key stored in cookie', cookies.some((c) => c.name === 'npn_anthropic_key' && c.value.includes('sk-ant-test-123') && c.sameSite === 'Strict'));
+  check('HUD shows provider + model', (await page.textContent('#providerLabel')).includes('claude-opus-5-5'));
+
+  await page.click('text=Open a new case');
+  await page.waitForSelector('.loading');
+  await page.screenshot({ path: join(SHOTS, '03-loading.png') });
+  await page.waitForSelector('.slam');
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: join(SHOTS, '04-case-slam.png') });
+  await page.waitForSelector('.board', { timeout: 10000 });
+  await page.waitForTimeout(3500);
+  await page.screenshot({ path: join(SHOTS, '05-board.png'), fullPage: true });
+  check('board shows 5 suspects', (await page.locator('.suspect-card').count()) === 5);
+  check('case title shown', await page.isVisible('text=The Cold Case of the Cocoa'));
+
+  const first = anthropicRequests[0];
+  check('anthropic headers', first.headers['anthropic-version'] === '2026-10-21' && first.headers['anthropic-dangerous-direct-browser-access'] === 'true' && first.headers['x-api-key'] === 'sk-ant-test-123', JSON.stringify({ v: first.headers['anthropic-version'] }));
+  check('anthropic body uses claude-opus-5-5 + effort + fallbacks', first.body.model === 'claude-opus-5-5' && first.body.output_config?.effort === 'medium' && first.body.fallbacks === 'default');
+  // 1200 in * $4/M + 600 out * $20/M = 0.0048 + 0.012 = 0.0168
+  check('spend HUD = $0.017 after case call', (await page.textContent('#spendTotal')) === '$0.017', await page.textContent('#spendTotal'));
+
+  // interrogate the culprit
+  await page.locator('.suspect-card', { hasText: 'Pepper Frostwhistle' }).click();
+  await page.waitForSelector('.interrogation');
+  await page.waitForTimeout(500);
+  await page.fill('.composer textarea', 'Where were you at 11:47?');
+  await page.click('.composer .primary');
+  await page.waitForSelector('.slam, .bubble.assistant:not(.typing-dots)', { timeout: 8000 });
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: join(SHOTS, '06-interrogation.png') });
+  check('suspect replied without NERVES tag', !(await page.textContent('.chat-log')).includes('[NERVES'));
+  check('nerves meter shows SWEATING', await page.isVisible('.profile >> text=SWEATING'));
+  check('question counter decremented', (await page.textContent('.profile .q-chip')).includes('14/15'));
+
+  // follow-up: history replays raw assistant content (thinking block preserved)
+  await page.click('.quick .chip >> nth=1');
+  await page.waitForTimeout(2500);
+  const followUp = anthropicRequests.at(-1).body.messages;
+  check('follow-up replays raw assistant blocks', followUp.length === 3 && Array.isArray(followUp[1].content) && followUp[1].content[0].type === 'thinking');
+
+  // spend dropdown
+  await page.click('#spendBtn');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(SHOTS, '07-spend-hud.png') });
+  check('spend panel lists 3 calls', (await page.locator('.recent li').count()) === 3);
+  await page.click('.profile h2'); // close panel
+
+  // accuse
+  await page.click('text=Back to the board');
+  await page.waitForSelector('.board');
+  await page.waitForTimeout(800);
+  await page.click('.accuse-btn');
+  await page.waitForSelector('.accuse');
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: join(SHOTS, '08-lineup.png') });
+  await page.locator('.lineup-card', { hasText: 'Pepper' }).click();
+  await page.waitForSelector('.slam-red');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(SHOTS, '09-jaccuse.png') });
+  await page.waitForSelector('.result', { timeout: 15000 });
+  await page.waitForTimeout(4000);
+  await page.screenshot({ path: join(SHOTS, '10-result.png'), fullPage: true });
+  check('correct accusation wins', await page.isVisible('text=Christmas is saved!'));
+  check('truth panel names culprit', (await page.textContent('.truth')).includes('Pepper Frostwhistle'));
+  check('no page/console errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+
+  // ---------------- OpenAI path + wrong accusation ----------------
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const p2 = await ctx2.newPage();
+  const errors2 = [];
+  p2.on('pageerror', (e) => errors2.push(e.message));
+  const openaiReqs = [];
+  await p2.route('https://api.openai.com/v1/chat/completions', async (route) => {
+    const body = route.request().postDataJSON();
+    openaiReqs.push({ headers: route.request().headers(), body });
+    const text = mockText(body.messages[0].content);
+    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ model: 'gpt-6.2-astra', choices: [{ message: { role: 'assistant', content: text } }], usage: { prompt_tokens: 1000, completion_tokens: 500 } }) });
+  });
+  await p2.goto(BASE);
+  await p2.click('#settingsBtn');
+  await p2.selectOption('#provider', 'openai');
+  await p2.fill('#apiKey', 'sk-openai-test');
+  await p2.click('#saveSettings');
+  await p2.click('text=Open a new case');
+  await p2.waitForSelector('.board', { timeout: 10000 });
+  check('openai: bearer auth + model', openaiReqs[0].headers.authorization === 'Bearer sk-openai-test' && openaiReqs[0].body.model === 'gpt-6.2-astra');
+  // 1000*$8/M + 500*$40/M = 0.008 + 0.02 = 0.028
+  check('openai: spend = $0.028', (await p2.textContent('#spendTotal')) === '$0.028', await p2.textContent('#spendTotal'));
+  await p2.click('.accuse-btn');
+  await p2.waitForSelector('.accuse');
+  await p2.locator('.lineup-card', { hasText: 'Blitzen' }).click();
+  await p2.waitForSelector('.result', { timeout: 15000 });
+  await p2.waitForTimeout(1500);
+  check('wrong accusation loses', await p2.isVisible('text=The thief escaped'));
+  check('openai: no page errors', errors2.length === 0, errors2.join(' | '));
+  await ctx2.close();
+
+  // ---------------- API error surfaces with evidence ----------------
+  const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const p3 = await ctx3.newPage();
+  await p3.route('https://api.anthropic.com/v1/messages', (route) => route.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }) }));
+  await p3.goto(BASE);
+  await p3.click('#settingsBtn');
+  await p3.fill('#apiKey', 'sk-bad');
+  await p3.click('#saveSettings');
+  await p3.click('text=Open a new case');
+  await p3.waitForSelector('.error', { timeout: 8000 });
+  await p3.screenshot({ path: join(SHOTS, '11-error.png') });
+  check('401 shows a clear error', (await p3.textContent('.error-msg')).includes('rejected the API key (401)'));
+  await ctx3.close();
+
+  // ---------------- mobile ----------------
+  const ctx4 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const p4 = await ctx4.newPage();
+  await p4.route('https://api.anthropic.com/v1/messages', (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(anthropicReply(mockText(route.request().postDataJSON().system))) }));
+  await p4.goto(BASE);
+  await p4.waitForTimeout(1000);
+  await p4.screenshot({ path: join(SHOTS, '12-mobile-title.png') });
+  const overflow = () => p4.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check('mobile title: no horizontal scroll', (await overflow()) <= 0, String(await overflow()));
+  await p4.click('#settingsBtn');
+  await p4.fill('#apiKey', 'sk-ant-test');
+  await p4.click('#saveSettings');
+  await p4.click('text=Open a new case');
+  await p4.waitForSelector('.board', { timeout: 10000 });
+  await p4.waitForTimeout(3000);
+  await p4.screenshot({ path: join(SHOTS, '13-mobile-board.png'), fullPage: true });
+  check('mobile board: no horizontal scroll', (await overflow()) <= 0, String(await overflow()));
+  await p4.locator('.suspect-card').first().click();
+  await p4.waitForSelector('.interrogation');
+  await p4.fill('.composer textarea', 'What did you see?');
+  await p4.click('.composer .primary');
+  await p4.waitForTimeout(2500);
+  await p4.screenshot({ path: join(SHOTS, '14-mobile-interrogation.png') });
+  check('mobile interrogation: no horizontal scroll', (await overflow()) <= 0, String(await overflow()));
+  await ctx4.close();
+} finally {
+  await browser.close();
+  server.kill();
+}
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+process.exit(failed.length ? 1 : 0);
