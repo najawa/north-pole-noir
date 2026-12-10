@@ -144,17 +144,31 @@ export function parseCase(text) {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start < 0 || end <= start) throw new Error('The case file came back unreadable.');
-  const c = JSON.parse(text.slice(start, end + 1));
+  let c;
+  try {
+    c = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    throw new Error('The case file came back unreadable. Try again.');
+  }
   if (!Array.isArray(c.suspects) || c.suspects.length < 3) throw new Error('The case file is missing suspects.');
-  const suspects = c.suspects.slice(0, 6).map((s, i) => ({ ...s, id: `s${i + 1}`, origId: s.id }));
-  const culprit = suspects.find((s) => s.origId === c.culpritId) || suspects.find((s) => s.name === c.culpritId);
-  if (!culprit) throw new Error('The case file forgot who did it.');
+  const isCulprit = (s) => s && (s.id === c.culpritId || s.name === c.culpritId);
+  const culpritIndex = c.suspects.findIndex(isCulprit);
+  if (culpritIndex < 0) throw new Error('The case file forgot who did it.');
+  // Keep at most 6 suspects, but never drop the thief.
+  const kept = c.suspects.slice(0, 6);
+  const pool = culpritIndex < 6 ? kept : [...kept.slice(0, 5), c.suspects[culpritIndex]];
+  const suspects = pool.map((s, i) => ({ ...s, id: `s${i + 1}`, origId: s.id }));
+  const culprit = suspects.find(isCulpritRenamed(c.culpritId));
   return {
     ...c,
     initialClues: Array.isArray(c.initialClues) ? c.initialClues : [],
     suspects,
     culpritId: culprit.id,
   };
+}
+
+function isCulpritRenamed(culpritId) {
+  return (s) => s.origId === culpritId || s.name === culpritId;
 }
 
 // Accepts [NERVES:7], [ NERVES : 7 ], [NERVES: 7/10], and a bare final "NERVES: 7" line.

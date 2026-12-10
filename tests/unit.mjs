@@ -104,13 +104,11 @@ describe('prompts.parseCase', () => {
   });
 
   test('malformed JSON throws the friendly "unreadable" error (game.js shows err.message to the player)',
-    { todo: 'bug: prompts.js:103 JSON.parse SyntaxError escapes raw, e.g. "Unexpected token ..."' },
     () => {
       assert.throws(() => parseCase('{"caseTitle": "x", oops}'), /unreadable/);
     });
 
   test('truncating to 6 suspects never drops the culprit',
-    { todo: 'bug: prompts.js:105 slice(0, 6) can cut the culprit, then line 107 throws "forgot who did it"' },
     () => {
       const many = Array.from({ length: 8 }, (_, i) => suspect(`x${i}`, `Elf${i}`));
       const c = parseCase(json(baseCase({ suspects: many, culpritId: 'x7' })));
@@ -149,7 +147,6 @@ describe('prompts.splitNerves', () => {
     assert.deepEqual(splitNerves('hi [NERVES:n]'), { reply: 'hi', nerves: null });
   });
   test('several tags: the final one wins (prompt says "End EVERY reply with a final line")',
-    { todo: 'bug: prompts.js:117 String.match returns the FIRST tag, not the final one' },
     () => {
       assert.equal(splitNerves('Earlier I was [NERVES:2] calm.\n[NERVES:9]').nerves, 9);
     });
