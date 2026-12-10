@@ -66,8 +66,12 @@ try {
   await page.keyboard.press('Space');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
-  check('Tabbing past the panel closes it and lands on settings',
-    !(await page.isVisible('#spendPanel')) && (await focused(page)) === 'settingsBtn' && (await page.getAttribute('#spendBtn', 'aria-expanded')) === 'false', await focused(page));
+  check('Tabbing past the panel closes it and lands on the sound toggle',
+    !(await page.isVisible('#spendPanel')) && (await focused(page)) === 'soundBtn' && (await page.getAttribute('#spendBtn', 'aria-expanded')) === 'false', await focused(page));
+  check('sound toggle is a labelled toggle button',
+    (await page.getAttribute('#soundBtn', 'aria-pressed')) === 'false' && !!(await page.getAttribute('#soundBtn', 'aria-label')));
+  await page.keyboard.press('Tab');
+  check('next Tab lands on settings', (await focused(page)) === 'settingsBtn', await focused(page));
 
   // ---- settings dialog by keyboard ----
   await page.keyboard.press('Enter');
