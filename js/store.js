@@ -27,6 +27,9 @@ function safeWrite(key, value) {
 }
 
 // ---- cookies ----
+// Scope the cookie to the game's own folder (e.g. /north-pole-noir/ on GitHub Pages) so it is not
+// sent with requests to other sites that share the same host.
+const COOKIE_PATH = (globalThis.location?.pathname || '/').replace(/[^/]*$/, '') || '/';
 function cookieName(provider) {
   return `npn_${provider}_key`;
 }
@@ -39,12 +42,12 @@ export function getKey(provider) {
 
 export function setKey(provider, key) {
   const secure = location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = `${cookieName(provider)}=${encodeURIComponent(key)}; Max-Age=${COOKIE_MAX_AGE}; Path=/; SameSite=Strict${secure}`;
+  document.cookie = `${cookieName(provider)}=${encodeURIComponent(key)}; Max-Age=${COOKIE_MAX_AGE}; Path=${COOKIE_PATH}; SameSite=Strict${secure}`;
   return getKey(provider) === key; // false on file:// where cookies are disabled
 }
 
 export function forgetKey(provider) {
-  document.cookie = `${cookieName(provider)}=; Max-Age=0; Path=/; SameSite=Strict`;
+  document.cookie = `${cookieName(provider)}=; Max-Age=0; Path=${COOKIE_PATH}; SameSite=Strict`;
 }
 
 // ---- settings ----

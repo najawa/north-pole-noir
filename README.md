@@ -6,6 +6,10 @@ Built in an hour at an AI hackathon meetup. It is a static single-page app: no b
 
 ## Play
 
+**Online:** https://najawa.github.io/north-pole-noir/ (bring your own key, or try the free [demo case](https://najawa.github.io/north-pole-noir/?demo)).
+
+**Locally:**
+
 ```bash
 python3 -m http.server 8000
 # open http://localhost:8000
@@ -63,7 +67,7 @@ Choose **Custom model…** to enter any model id with your own per-1M-token pric
 
 - The key is stored in a `SameSite=Strict` cookie (`npn_anthropic_key` or `npn_openai_key`, 30 days, `Secure` on https). **Forget key** in ⚙︎ deletes it.
 - The game sends the key only to the provider's API (`api.anthropic.com` or `api.openai.com`).
-- Because it is a cookie, the browser also sends it with every request to the static server on the same origin. That is fine for `python3 -m http.server` on localhost. **Do not deploy this publicly with keys**: any server hosting the page would receive visitors' keys in its request logs.
+- Because it is a cookie, the browser also sends it with requests for the game's own files. The cookie's path is limited to the game's folder (for example `/north-pole-noir/` on GitHub Pages), so other sites on the same host don't receive it, but the host serving the game does. On the GitHub Pages copy that host is GitHub; locally it is your own `python3 -m http.server`. If you fork and host it yourself, your server will see visitors' keys in request headers, so don't log them.
 - A key held in the browser is readable by any script running on the page (Anthropic calls send the `anthropic-dangerous-direct-browser-access` header to allow this). Use a key with a low spend limit, and don't use it on a shared computer.
 
 ## Code layout
