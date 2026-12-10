@@ -42,7 +42,7 @@ export function initGame(d) {
 // as soon as a key exists. Only one is ever prepared; it is used by the next "Open a new case".
 let prepared = null;
 function generateCase() {
-  return chat({ system: CASE_SYSTEM, messages: [{ role: 'user', text: caseRequest() }], maxTokens: 12000, effort: 'medium', purpose: 'case file' })
+  return chat({ system: CASE_SYSTEM, messages: [{ role: 'user', text: caseRequest() }], maxTokens: 8000, effort: 'low', purpose: 'case file' })
     .then((res) => parseCase(res.text));
 }
 export function prepareCase() {
@@ -168,7 +168,7 @@ function showInterrogation(id) {
   const send = () => ask(s, input, log, sendBtn);
   sendBtn.addEventListener('click', send);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
-  const quick = [`Where exactly were you at ${c.timeOfCrime}?`, 'What did you see tonight?', 'Who do you think did it?', "I know you're hiding something."];
+  const quick = [`Where exactly were you at ${c.timeOfCrime}?`, 'What did you see tonight?', 'Who do you think did it?', "Does anyone's story not add up?", "I know you're hiding something."];
 
   mount(el('section', { class: 'screen interrogation' },
     el('aside', { class: 'profile' },
@@ -203,7 +203,7 @@ async function ask(s, input, log, sendBtn) {
   log.append(typing);
   log.scrollTop = log.scrollHeight;
   try {
-    const res = await chat({ system: suspectSystem(state.caseData, s), messages: history, maxTokens: 4000, effort: 'low', purpose: `interrogate ${s.name}` });
+    const res = await chat({ system: suspectSystem(state.caseData, s), messages: history, maxTokens: 1500, effort: 'low', purpose: `interrogate ${s.name}` });
     const reply = { role: 'assistant', text: res.text, raw: res.raw, provider: res.provider };
     const { reply: said, nerves } = splitNerves(res.text);
     const prev = state.nerves[s.id] ?? 0;
@@ -268,7 +268,7 @@ async function accuse(id) {
   let stop = () => {};
   await iris(() => { stop = showLoading('Santa gathers everyone in the parlor…'); });
   try {
-    const res = await chat({ system: REVEAL_SYSTEM, messages: [{ role: 'user', text: revealRequest(c, id, questionsUsed()) }], maxTokens: 4000, effort: 'low', purpose: 'final reveal' });
+    const res = await chat({ system: REVEAL_SYSTEM, messages: [{ role: 'user', text: revealRequest(c, id, questionsUsed()) }], maxTokens: 2000, effort: 'low', purpose: 'final reveal' });
     stop();
     mount();
     await wait(300);

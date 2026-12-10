@@ -104,7 +104,7 @@ try {
 
   const first = anthropicRequests[0];
   check('anthropic headers', first.headers['anthropic-version'] === '2026-10-21' && first.headers['anthropic-dangerous-direct-browser-access'] === 'true' && first.headers['x-api-key'] === 'sk-ant-test-123', JSON.stringify({ v: first.headers['anthropic-version'] }));
-  check('anthropic body uses claude-opus-5-5 + effort + fallbacks', first.body.model === 'claude-opus-5-5' && first.body.output_config?.effort === 'medium' && first.body.fallbacks === 'default');
+  check('anthropic body uses claude-opus-5-5 + effort + fallbacks', first.body.model === 'claude-opus-5-5' && first.body.output_config?.effort === 'low' && first.body.fallbacks === 'default');
   // 1200 in * $4/M + 600 out * $20/M = 0.0048 + 0.012 = 0.0168
   check('spend HUD = $0.017 after case call', (await page.textContent('#spendTotal')) === '$0.017', await page.textContent('#spendTotal'));
 
