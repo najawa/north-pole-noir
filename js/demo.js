@@ -302,9 +302,10 @@ function suspectReply(name, messages) {
 }
 
 // ---------- reveal ----------
+const questionsPhrase = (q) => (String(q) === '1' ? 'one question' : `${q} questions`);
 const REVEAL_RIGHT = (q) => `Gather round, everyone, gather round! *Santa straightens his belt and twinkles at the detective.*
 
-In just ${q} questions, this sharp-eyed sleuth saw what the rest of us missed. Sergeant Sprocket told us he was singing "Blue Christmas" at 11:47. But the power was out from 11:44 to 11:50, the karaoke machine was dead, and DJ Jingles and Auntie Marzipan both watched his slot go by with an empty stage.
+In just ${questionsPhrase(q)}, this sharp-eyed sleuth saw what the rest of us missed. Sergeant Sprocket told us he was singing "Blue Christmas" at 11:47. But the power was out from 11:44 to 11:50, the karaoke machine was dead, and DJ Jingles and Auntie Marzipan both watched his slot go by with an empty stage.
 
 Young Pip saw him slip down to the basement breaker at 11:43. Gingersnap saw his red-lens flashlight in my kitchen. And those cocoa-dusted boots? Ho ho, Sergeant, brown dust indeed!
 
@@ -321,7 +322,7 @@ const WRONG_CLEARED = {
 
 const REVEAL_WRONG = (accused, q) => `Ho ho... oh dear. *Santa sets down his cocoa, very gently.*
 
-Detective, ${q} questions, and you pointed at ${accused}! ${WRONG_CLEARED[accused] || `${accused} was nowhere near my kitchen, and has an embarrassing secret or two, but no recipe.`}
+Detective, ${questionsPhrase(q)}, and you pointed at ${accused}! ${WRONG_CLEARED[accused] || `${accused} was nowhere near my kitchen, and has an embarrassing secret or two, but no recipe.`}
 
 The real thief was hiding in plain uniform. Sergeant Sprocket swore he was singing "Blue Christmas" at 11:47. But the power was out, the karaoke machine was dead, and the stage was empty; his slot was skipped. Pip saw him heading to the basement breaker at 11:43, and those boots were dusted with cocoa.
 
