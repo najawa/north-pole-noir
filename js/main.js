@@ -3,6 +3,7 @@ import { PROVIDERS, activeModel } from './ai.js';
 import { el, money } from './dom.js';
 import { initGame, prepareCase } from './game.js';
 import { startSnow } from './snow.js';
+import { sound } from './sound.js';
 import { forgetKey, getKey, loadSettings, loadSpend, resetSpend, saveSettings, setKey } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -165,6 +166,27 @@ $('spendPanel').closest('.spend-wrap').addEventListener('focusout', (e) => {
 });
 window.addEventListener('spend', (e) => renderSpend(e.detail));
 $('settingsBtn').addEventListener('click', openSettings);
+
+// ---------- sound ----------
+function refreshSoundBtn() {
+  const muted = sound.isMuted();
+  $('soundBtn').textContent = muted ? '🔇' : '🔊';
+  $('soundBtn').setAttribute('aria-pressed', String(muted));
+  $('soundBtn').setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute sound');
+  $('soundBtn').title = muted ? 'Sound off (click to turn on)' : 'Sound on (click to mute)';
+}
+$('soundBtn').addEventListener('click', () => {
+  sound.unlock();
+  sound.setMuted(!sound.isMuted());
+  if (!sound.isMuted()) {
+    sound.ambient(true);
+    sound.sfx('click');
+  }
+  refreshSoundBtn();
+});
+// Browsers allow audio only after a user gesture: unlock on the first one anywhere.
+['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => sound.unlock(), { once: true, capture: true }));
+refreshSoundBtn();
 
 renderSpend();
 refreshProviderLabel();

@@ -226,6 +226,46 @@ try {
   check('demo: no page errors', errorsD.length === 0, errorsD.join(' | '));
   await ctxD.close();
 
+  // ---------------- late reply lands on the right suspect ----------------
+  const ctxL = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const pL = await ctxL.newPage();
+  const errorsL = [];
+  pL.on('pageerror', (e) => errorsL.push(e.message));
+  await pL.route('https://api.anthropic.com/v1/messages', async (route) => {
+    const body = route.request().postDataJSON();
+    if (!body.system.includes('game master')) await new Promise((r) => setTimeout(r, 2500));
+    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(anthropicReply(mockText(body.system))) });
+  });
+  await pL.goto(BASE);
+  await pL.click('#settingsBtn');
+  await pL.fill('#apiKey', 'sk-ant-test');
+  await pL.click('#saveSettings');
+  await pL.click('text=Open a new case');
+  await pL.waitForSelector('.board', { timeout: 10000 });
+  await pL.waitForTimeout(800);
+  await pL.locator('.suspect-card', { hasText: 'Pepper' }).click();
+  await pL.waitForSelector('.interrogation');
+  await pL.fill('.composer textarea', 'Where were you?');
+  await pL.click('.composer .primary');
+  await pL.waitForTimeout(300);
+  await pL.click('text=Back to the board');
+  await pL.waitForSelector('.board');
+  await pL.waitForTimeout(700);
+  await pL.locator('.suspect-card', { hasText: 'Jingle' }).click();
+  await pL.waitForSelector('.interrogation');
+  await pL.waitForTimeout(3000);
+  check('late reply: other suspect profile untouched', (await pL.textContent('.profile .nerves-label')).includes('0/10'), await pL.textContent('.profile .nerves-label'));
+  await pL.click('text=Back to the board');
+  await pL.waitForSelector('.board');
+  await pL.waitForTimeout(700);
+  check('late reply: recorded on the right suspect card', (await pL.locator('.suspect-card', { hasText: 'Pepper' }).textContent()).includes('9/10'));
+  await pL.locator('.suspect-card', { hasText: 'Pepper' }).click();
+  await pL.waitForSelector('.interrogation');
+  await pL.waitForTimeout(800);
+  check('late reply: shown when the suspect is re-opened', (await pL.textContent('.chat-log')).includes('ASLEEP'));
+  check('late reply: no page errors', errorsL.length === 0, errorsL.join(' | '));
+  await ctxL.close();
+
   // ---------------- model switch invalidates the prepared case ----------------
   const ctxM = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const pM = await ctxM.newPage();

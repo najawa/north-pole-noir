@@ -1,8 +1,10 @@
 // Game flow: title -> case board -> interrogations -> accusation -> reveal.
 import { activeModel, chat } from './ai.js';
 import { isDemoMode } from './demo.js';
+import { renderShareCard, shareOrDownload } from './share.js';
+import { sound } from './sound.js';
 import { el } from './dom.js';
-import { flash, iris, shake, slam, stinger, typewriter, wait } from './fx.js';
+import { flash, iris, shake, slam, typewriter, wait } from './fx.js';
 import { getKey, loadSettings } from './store.js';
 import { CASE_SYSTEM, REVEAL_SYSTEM, caseRequest, parseCase, revealRequest, splitNerves, suspectSystem } from './prompts.js';
 
@@ -25,7 +27,10 @@ function freshState() {
 function update(patch) {
   state = { ...state, ...patch };
 }
+let viewing = null; // suspect id whose interrogation is on screen
+let pendingAsk = null; // { id, q } while a suspect is answering
 function mount(...nodes) {
+  viewing = null;
   document.body.classList.toggle('spot', nodes.some((n) => n.classList?.contains('interrogation')));
   app().replaceChildren(...nodes);
   window.scrollTo({ top: 0 });
@@ -112,6 +117,9 @@ async function startCase() {
     return;
   }
   update({ busy: true });
+  sound.unlock();
+  sound.ambient(true);
+  sound.sfx('click');
   let stop = () => {};
   await iris(() => { stop = showLoading('The elves are fabricating a crime…'); });
   try {
@@ -181,7 +189,16 @@ function showInterrogation(id) {
   const log = el('div', { class: 'chat-log' }, (state.chats[id] || []).map((m) => bubble(m, s)));
   const input = el('textarea', { rows: 2, maxlength: 400, placeholder: state.questionsLeft ? `Ask ${s.name} anything…` : 'Out of questions. Time to accuse!', disabled: !state.questionsLeft });
   const sendBtn = el('button', { class: 'primary', text: 'Ask', disabled: !state.questionsLeft });
-  const send = () => ask(s, input, log, sendBtn);
+  const hint = el('p', { class: 'stage', role: 'status' });
+  const send = () => {
+    if (state.busy && pendingAsk) {
+      const who = state.caseData.suspects.find((x) => x.id === pendingAsk.id);
+      hint.textContent = `*Waiting for ${who?.name || 'the suspect'} to answer…*`;
+      return;
+    }
+    hint.textContent = '';
+    ask(s, input, log, sendBtn);
+  };
   sendBtn.addEventListener('click', send);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
   const quick = [`Where exactly were you at ${c.timeOfCrime}?`, 'What did you see tonight?', 'Who do you think did it?', "Does anyone's story not add up?", "I know you're hiding something."];
@@ -198,24 +215,34 @@ function showInterrogation(id) {
     el('div', { class: 'chat' },
       log,
       el('div', { class: 'quick' }, quick.map((q) => el('button', { class: 'chip', disabled: !state.questionsLeft, onclick: () => { if (state.busy) return; input.value = q; send(); }, text: q }))),
+      hint,
       el('div', { class: 'composer' }, input, sendBtn))));
-  if (!state.chats[id]?.length) {
-    log.append(el('p', { class: 'stage', text: `*${s.name} sits under the lamp, ${s.personality.toLowerCase()}*` }));
+  viewing = id;
+  if (!state.chats[id]?.length && pendingAsk?.id !== id) {
+    log.append(el('p', { class: 'stage', text: `*${s.name} sits under the lamp, ${String(s.personality || 'saying nothing').toLowerCase()}*` }));
+  }
+  if (pendingAsk?.id === id) {
+    log.append(bubble({ role: 'user', text: pendingAsk.q }, s), typingBubble(s));
   }
   log.scrollTop = log.scrollHeight;
   if (matchMedia('(hover: hover)').matches) input.focus({ preventScroll: true });
+}
+
+function typingBubble(s) {
+  return el('div', { class: 'bubble assistant typing-dots' }, el('span', { class: 'speaker', text: `${s.emoji} ${s.name}` }), el('p', { text: '…' }));
 }
 
 async function ask(s, input, log, sendBtn) {
   const q = input.value.trim();
   if (!q || state.busy || state.questionsLeft <= 0) return;
   update({ busy: true });
+  pendingAsk = { id: s.id, q };
   input.value = '';
   sendBtn.disabled = true;
   const userMsg = { role: 'user', text: q };
   const history = [...(state.chats[s.id] || []), userMsg];
   log.append(bubble(userMsg, s));
-  const typing = el('div', { class: 'bubble assistant typing-dots' }, el('span', { class: 'speaker', text: `${s.emoji} ${s.name}` }), el('p', { text: '…' }));
+  const typing = typingBubble(s);
   log.append(typing);
   log.scrollTop = log.scrollHeight;
   try {
@@ -228,6 +255,12 @@ async function ask(s, input, log, sendBtn) {
       nerves: nerves == null ? state.nerves : { ...state.nerves, [s.id]: nerves },
       questionsLeft: state.questionsLeft - 1,
     });
+    pendingAsk = null;
+    if (!log.isConnected) {
+      // The player left (or re-opened this suspect) while the reply was on its way.
+      if (viewing === s.id) showInterrogation(s.id);
+      return;
+    }
     typing.remove();
     const node = bubble(reply, s);
     log.append(node);
@@ -239,20 +272,22 @@ async function ask(s, input, log, sendBtn) {
     if ((nerves ?? 0) >= 8 && prev < 8) {
       flash('rgba(230,57,70,.55)');
       shake();
-      stinger('dun');
+      sound.sfx('sweat');
     } else if ((nerves ?? 0) > prev + 2) {
       shake('soft');
     }
     await typed;
     log.scrollTop = log.scrollHeight;
-    if (state.questionsLeft <= 0) {
+    if (state.questionsLeft <= 0 && log.isConnected) {
       await slam('OUT OF QUESTIONS', 'Time to name the thief', { tone: 'red', hold: 1100 });
       await iris(showAccuse);
     }
   } catch (err) {
+    pendingAsk = null;
     typing.remove();
     input.value = q;
     log.append(el('p', { class: 'stage error-msg', text: `⚠️ ${err.message}` }));
+    if (!log.isConnected && viewing === s.id) showInterrogation(s.id);
   } finally {
     update({ busy: false });
     sendBtn.disabled = state.questionsLeft <= 0;
@@ -279,8 +314,9 @@ async function accuse(id) {
   const c = state.caseData;
   const accused = c.suspects.find((s) => s.id === id);
   const right = id === c.culpritId;
-  stinger('dun');
-  await slam("J'ACCUSE!", `${accused.name}, it was YOU!`, { tone: 'red', hold: 1500 });
+  document.querySelectorAll('.accuse button').forEach((b) => { b.disabled = true; });
+  sound.sfx('accuse');
+  await slam("J'ACCUSE!", `${accused.name}, it was YOU!`, { tone: 'red', hold: 1500, boom: false });
   let stop = () => {};
   await iris(() => { stop = showLoading('Santa gathers everyone in the parlor…'); });
   try {
@@ -289,10 +325,10 @@ async function accuse(id) {
     mount();
     await wait(300);
     flash(right ? '#f4d35e' : '#e63946');
-    stinger(right ? 'win' : 'lose');
+    sound.sfx(right ? 'win' : 'lose');
     if (right) deps.snow?.blizzard(4000, 6);
-    await slam(right ? 'CASE CLOSED' : 'WRONG ELF', right ? 'Christmas is saved!' : 'The real thief is getting away…', { tone: right ? 'gold' : 'red', hold: 1600 });
-    await iris(() => showResult(right, res.text));
+    await slam(right ? 'CASE CLOSED' : 'WRONG ELF', right ? 'Christmas is saved!' : 'The real thief is getting away…', { tone: right ? 'gold' : 'red', hold: 1600, boom: false });
+    await iris(() => showResult(right, res.text, id));
   } catch (err) {
     stop();
     showError(err, () => accuse(id));
@@ -301,9 +337,41 @@ async function accuse(id) {
   }
 }
 
-function showResult(right, speech) {
+function shareButton(right, speech, accused, culprit) {
+  const c = state.caseData;
+  const caseNo = state.caseNo;
+  const used = questionsUsed();
+  const btn = el('button', { class: 'ghost', text: '📸 Share case file' });
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    btn.textContent = '📸 Developing…';
+    try {
+      const first = (String(speech).replace(/\s+/g, ' ').trim().match(/^.*?[.!?](?=\s|$)/) || [String(speech)])[0].trim();
+      const quip = first.length > 140 ? `${first.slice(0, 139).trimEnd()}…` : first;
+      const blob = await renderShareCard({
+        caseNo, caseTitle: c.caseTitle, won: right, questionsUsed: used, maxQuestions: MAX_QUESTIONS,
+        culprit: { name: culprit.name, role: culprit.role, emoji: culprit.emoji },
+        accused: { name: accused.name, emoji: accused.emoji },
+        quip,
+      });
+      const text = right
+        ? `🕵️ I cracked Case #${caseNo} in ${used} questions. North Pole Noir`
+        : `🥶 Case #${caseNo} stumped me after ${used} questions. North Pole Noir`;
+      const how = await shareOrDownload(blob, `north-pole-noir-case-${caseNo}.png`, text);
+      btn.textContent = how === 'shared' ? '✅ Shared' : how === 'downloaded' ? '✅ Saved' : '📸 Share case file';
+    } catch {
+      btn.textContent = '⚠️ Could not make the image';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  return btn;
+}
+
+function showResult(right, speech, accusedId) {
   const c = state.caseData;
   const culprit = c.suspects.find((s) => s.id === c.culpritId);
+  const accused = c.suspects.find((s) => s.id === accusedId) || culprit;
   const speechNode = el('div', { class: 'speech paper' });
   mount(el('section', { class: `screen result ${right ? 'won' : 'lost'}` },
     el('h1', { class: 'mega small', text: right ? '🎄 Christmas is saved!' : '🥶 The thief escaped' }),
@@ -317,6 +385,7 @@ function showResult(right, speech) {
       el('p', {}, el('strong', { text: 'The slip-up: ' }), c.contradiction)),
     el('div', { class: 'cta-row' },
       el('button', { class: 'primary big', onclick: startCase, text: '🔍 New case' }),
+      shareButton(right, speech, accused, culprit),
       el('button', { class: 'ghost', onclick: () => iris(showTitle), text: 'Title screen' }))));
   typewriter(speechNode, speech, 7);
   prepareCase();

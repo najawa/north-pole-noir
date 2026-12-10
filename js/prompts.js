@@ -157,7 +157,21 @@ export function parseCase(text) {
   // Keep at most 6 suspects, but never drop the thief.
   const kept = c.suspects.slice(0, 6);
   const pool = culpritIndex < 6 ? kept : [...kept.slice(0, 5), c.suspects[culpritIndex]];
-  const suspects = pool.map((s, i) => ({ ...s, id: `s${i + 1}`, origId: s.id }));
+  const str = (v, fallback) => (typeof v === 'string' && v.trim() ? v : fallback);
+  const suspects = pool.map((s, i) => ({
+    ...s,
+    name: str(s.name, `Suspect ${i + 1}`),
+    role: str(s.role, 'Elf'),
+    emoji: str(s.emoji, '🧝'),
+    look: str(s.look, ''),
+    personality: str(s.personality, 'Nervous'),
+    alibi: str(s.alibi, 'Says they were busy'),
+    secret: str(s.secret, 'Nothing they will admit'),
+    observation: str(s.observation, 'Saw nothing useful'),
+    tell: str(s.tell, 'avoids eye contact'),
+    id: `s${i + 1}`,
+    origId: s.id,
+  }));
   const culprit = suspects.find(isCulpritRenamed(c.culpritId));
   return {
     ...c,
