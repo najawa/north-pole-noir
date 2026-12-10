@@ -1,8 +1,8 @@
 # North Pole Noir: The Great North Pole Heist
 
-An AI whodunit you can play in your browser. Each case is a new mystery written by the AI. Something has been stolen at the North Pole, and you get 5 suspects and 15 questions. Every suspect is a separate AI character with its own alibi, secret and tell, and they lie. Name the thief to save Christmas.
+An AI whodunit you play in the browser. Something has been stolen at the North Pole. You get 5 suspects and 15 questions. Each suspect is a separate AI character with an alibi, a secret and a tell, and they lie. Name the thief to save Christmas.
 
-Built in an hour at an AI hackathon meetup. It's a static single-page app: no build step, no dependencies.
+Built in an hour at an AI hackathon meetup. It is a static single-page app: no build step, no dependencies, no backend.
 
 ## Play
 
@@ -11,44 +11,95 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-Serve the folder over http. Opening it as `file://` won't work because the API key is stored in a cookie, and browsers block cookies on `file://`.
+Serve the folder over http. Opening `index.html` as `file://` won't work: the API key is stored in a cookie, and browsers block cookies on `file://`.
 
-1. Click **⚙︎** and paste an Anthropic or OpenAI API key, then pick a model.
-2. **Open a new case.** The AI invents the crime, the suspects and one decisive contradiction.
-3. Question the suspects. Watch their **nerves meter**: when it hits 8 or more, they're sweating.
-4. **Make an accusation.** Santa gives the reveal.
+1. Click **⚙︎**, paste an Anthropic or OpenAI API key, pick a model, and **Save**.
+2. **Open a new case.** The AI invents the crime, five suspects and one decisive contradiction.
+3. Question the suspects. Watch each **nerves meter** (0 to 10). A big jump shakes the screen; 8 or more means they're sweating.
+4. **Make an accusation.** Santa gives the reveal and the truth panel shows the slip-up.
+
+## Demo tips
+
+Presenting this live? See [DEMO.md](DEMO.md) for a 3-minute run sheet: pre-flight checklist, beat-by-beat script, audience prompts and a fallback plan.
+
+## Cost and speed
+
+Figures from a live run on Claude Opus 5.5 (estimates from the 💸 HUD):
+
+- A full game (case, 6 questions, reveal) cost **$0.15 to $0.19**. The case file is most of that, about $0.11.
+- Writing a case takes about **60 seconds**. Suspect replies and the reveal take a few seconds each.
+
+**Background case preparation.** So you don't wait a minute, the next case is written in the background:
+
+- when you save a key in ⚙︎,
+- when the title screen shows,
+- after each result screen.
+
+Only one case is prepared at a time, and the next **Open a new case** uses it. If it is ready, the board opens in about 4 seconds. If it is still being written, the loading screen waits for it.
+
+**Cost implication:** that background case is billed even if you never play it. Saving a key and closing the tab, or finishing a game and leaving, each spend about one case file (about $0.11 on Opus 5.5). Pick Claude Haiku 5.5 or a cheap OpenAI model to make this negligible. A case prepared before you change models is still used for the next game; reload the page to prepare one on the new model.
 
 ## Features
 
-- **Bring your own key.** The key is kept in a `SameSite=Strict` cookie in your browser and sent straight to the provider. There is no backend. Don't use it on a shared computer.
-- **Spend HUD (💸).** Shows the running total, tokens in and out, a breakdown by model, and recent calls. Costs are estimated from token usage times list price; your provider's dashboard is the source of truth.
-- **Drama.** Falling snow with blizzard bursts, iris-wipe transitions, slamming title cards with screen shake, typewriter text, flashes on a nervous suspect, and Web Audio sound stingers.
+- **Bring your own key.** No backend: the browser calls the provider directly. See [Security](#security).
+- **Spend HUD (💸).** Running total, tokens in and out, a breakdown by model, recent calls, and a reset button. Costs are estimated from the token usage each API response reports times list price (cached input at 10%). Your provider's dashboard is the source of truth.
+- **Drama.** Falling snow with blizzard bursts, iris-wipe transitions, slamming title cards with screen shake, typewriter text, a red flash on a sweating suspect, and Web Audio stingers.
 - **Mobile-friendly.** Works at phone width and respects `prefers-reduced-motion`.
+
+Planned, not in this build: offline demo mode, streaming replies, a share card, a sound toggle.
 
 ## Models
 
 | Provider | Default | Others |
 |---|---|---|
-| Anthropic | `claude-opus-5-5` | Sonnet 5.5, Haiku 5.5 (cheapest), Fable 5.2, or a custom model |
+| Anthropic | `claude-opus-5-5` | Sonnet 5.5, Haiku 5.5 (cheap + fast), Fable 5.2 (most capable), or a custom model |
 | OpenAI | `gpt-6.2-astra` | `gpt-6-luna`, `gpt-5-nano`, or a custom model |
 
-Choose **Custom model** to enter any model id with your own per-1M-token prices.
+Choose **Custom model…** to enter any model id with your own per-1M-token prices. Prices live in `js/ai.js`.
+
+## Security
+
+- The key is stored in a `SameSite=Strict` cookie (`npn_anthropic_key` or `npn_openai_key`, 30 days, `Secure` on https). **Forget key** in ⚙︎ deletes it.
+- The game sends the key only to the provider's API (`api.anthropic.com` or `api.openai.com`).
+- Because it is a cookie, the browser also sends it with every request to the static server on the same origin. That is fine for `python3 -m http.server` on localhost. **Do not deploy this publicly with keys**: any server hosting the page would receive visitors' keys in its request logs.
+- A key held in the browser is readable by any script running on the page (Anthropic calls send the `anthropic-dangerous-direct-browser-access` header to allow this). Use a key with a low spend limit, and don't use it on a shared computer.
 
 ## Code layout
 
 | File | Role |
 |---|---|
-| `js/game.js` | Game flow and screens |
-| `js/prompts.js` | Every prompt, plus case and nerves parsing |
-| `js/ai.js` | Provider calls (Anthropic Messages, OpenAI Chat Completions) and cost math |
-| `js/store.js` | Key cookie, settings and the spend ledger |
-| `js/fx.js`, `js/snow.js` | Transitions and the particle effect |
+| `index.html` | Page shell, HUD and settings dialog |
 | `js/main.js` | Boot, settings dialog, spend HUD |
+| `js/game.js` | Game flow, screens and background case preparation |
+| `js/prompts.js` | Every prompt, plus case and nerves parsing |
+| `js/ai.js` | Provider calls (Anthropic Messages, OpenAI Chat Completions), model list and cost math |
+| `js/store.js` | Key cookie, settings and the spend ledger |
+| `js/fx.js`, `js/snow.js` | Transitions, stingers and the snow |
+| `js/dom.js` | Tiny element and money helpers |
+| `css/styles.css` | All styling |
 
 ## Tests
 
-`tests/e2e.mjs` plays the full game in Chromium with mocked provider APIs, so it needs no key and costs nothing. It covers both providers, cost math, the cookie, a win, a loss, the 401 error, and mobile layout. Screenshots are saved to `tests/screenshots/`.
+Both tests drive Chromium through Playwright and start their own `python3 -m http.server`. Point `PLAYWRIGHT_CORE` at a `playwright-core` install (or have it resolvable from the repo).
+
+### `tests/e2e.mjs`: mocked, free
+
+Plays full games with mocked Anthropic and OpenAI APIs, so it needs no key and costs nothing. Covers both providers, the background case preparation (one case-file call for save plus open), request headers and body, cost math, the cookie, a win, a loss, the 401 error, and mobile layout. Screenshots go to `tests/screenshots/`.
 
 ```bash
 PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core node tests/e2e.mjs
 ```
+
+It serves on port 8765; set `E2E_PORT` to use another.
+
+### `tests/live.mjs`: real API, spends money
+
+A smoke test against the real Anthropic API: waits on the title screen for the background case, opens it, asks two suspects three questions each, accuses, and prints the case, every reply, the nerves readings and the final 💸 total. It **spends real money**: about $0.15 to $0.20 per run measured on Opus 5.5 (the script header allows for up to $0.40). Screenshots and `transcript.json` go to `tests/screenshots/live/`. It serves on port 8766.
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-... PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core node tests/live.mjs
+# cheaper run:
+LIVE_MODEL=claude-haiku-5-5 ANTHROPIC_API_KEY=sk-ant-... PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core node tests/live.mjs
+```
+
+`LIVE_MODEL` defaults to `claude-opus-5-5`.
