@@ -24,7 +24,22 @@ function openSettings() {
   $('customId').value = s.custom.id;
   $('customIn').value = s.custom.inPrice;
   $('customOut').value = s.custom.outPrice;
+  setKeyVisible(false);
+  showSettingsMsg('');
   $('settings').showModal();
+  // The key is what the dialog is for, so start there. Touch devices keep the native first-field
+  // focus so the on-screen keyboard does not cover the dialog before the player reads it.
+  if (matchMedia('(hover: hover)').matches) $('apiKey').focus();
+}
+
+function setKeyVisible(show) {
+  $('apiKey').type = show ? 'text' : 'password';
+  $('toggleKey').setAttribute('aria-pressed', String(show));
+}
+
+function showSettingsMsg(text) {
+  $('settingsMsg').textContent = text;
+  $('settingsMsg').hidden = !text;
 }
 
 function refreshProviderLabel() {
@@ -41,11 +56,8 @@ $('provider').addEventListener('change', () => {
   fillModels(p, s.model[p]);
 });
 $('model').addEventListener('change', () => { $('customModel').hidden = $('model').value !== 'custom'; });
-$('toggleKey').addEventListener('click', () => {
-  const show = $('apiKey').type === 'password';
-  $('apiKey').type = show ? 'text' : 'password';
-  $('toggleKey').textContent = show ? 'Hide' : 'Show';
-});
+$('toggleKey').addEventListener('click', () => setKeyVisible($('apiKey').type === 'password'));
+$('apiKey').addEventListener('input', () => showSettingsMsg(''));
 $('closeSettings').addEventListener('click', () => $('settings').close());
 $('forgetKey').addEventListener('click', () => {
   forgetKey($('provider').value);
@@ -64,7 +76,8 @@ $('settingsForm').addEventListener('submit', (e) => {
   });
   if (key && !setKey(provider, key)) {
     e.preventDefault();
-    alert('Cookies are blocked here. Serve the game over http (see README), not file://.');
+    showSettingsMsg('Cookies are blocked here, so the key cannot be saved. Serve the game over http (see README), not file://.');
+    $('apiKey').focus();
     return;
   }
   if (!key) forgetKey(provider);
@@ -79,6 +92,9 @@ function renderSpend(spend = loadSpend()) {
   const tokIn = calls.reduce((t, c) => t + c.inTokens, 0);
   const tokOut = calls.reduce((t, c) => t + c.outTokens, 0);
   $('spendTotal').textContent = money(total);
+  $('spendBtn').setAttribute('aria-label', `AI spend ${money(total)}`);
+  announceSpend(total);
+  const hadFocus = $('spendPanel').contains(document.activeElement);
 
   const byModel = calls.reduce((acc, c) => {
     const row = acc[c.model] || { calls: 0, cost: 0 };
@@ -101,24 +117,51 @@ function renderSpend(spend = loadSpend()) {
       el('span', { class: 'fine', text: `${c.inTokens}→${c.outTokens} tok` }),
       el('b', { text: money(c.cost) })))),
     el('p', { class: 'fine', text: 'Estimated from token usage × list price. Your provider dashboard is the source of truth.' }),
-    el('button', { class: 'ghost danger small', onclick: () => resetSpend(), text: 'Reset meter' }));
+    el('button', { id: 'resetSpend', type: 'button', class: 'ghost danger small', onclick: () => resetSpend(), text: 'Reset meter' }));
+  // Re-rendering replaces the focused Reset button; keep keyboard focus in the panel.
+  if (hadFocus) $('resetSpend').focus();
 
   $('spendBtn').classList.remove('bump');
   void $('spendBtn').offsetWidth;
   if (calls.length) $('spendBtn').classList.add('bump');
 }
 
-$('spendBtn').addEventListener('click', (e) => {
-  e.stopPropagation();
-  const open = $('spendPanel').hidden;
+// Screen readers hear the total at most once per settled burst of calls, and only when the
+// rounded cents change, so a long interrogation does not narrate every fraction of a cent.
+let announceTimer = 0;
+let lastAnnounced = null;
+function announceSpend(total) {
+  const cents = Math.round(total * 100);
+  if (lastAnnounced === null) { lastAnnounced = cents; return; } // page load: nothing new to say
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => {
+    if (cents === lastAnnounced) return;
+    lastAnnounced = cents;
+    $('spendAnnounce').textContent = `AI spend now ${money(total)}`;
+  }, 1500);
+}
+
+function setSpendOpen(open, { returnFocus = false } = {}) {
   $('spendPanel').hidden = !open;
   $('spendBtn').setAttribute('aria-expanded', String(open));
+  if (returnFocus) $('spendBtn').focus();
+}
+
+$('spendBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  setSpendOpen($('spendPanel').hidden);
 });
 document.addEventListener('click', (e) => {
-  if (!$('spendPanel').hidden && !e.target.closest('.spend-wrap')) {
-    $('spendPanel').hidden = true;
-    $('spendBtn').setAttribute('aria-expanded', 'false');
-  }
+  if (!$('spendPanel').hidden && !e.target.closest('.spend-wrap')) setSpendOpen(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || $('spendPanel').hidden) return;
+  const inside = $('spendPanel').closest('.spend-wrap').contains(document.activeElement);
+  setSpendOpen(false, { returnFocus: inside || document.activeElement === document.body });
+});
+// Tabbing past the panel closes it so it never covers the next control.
+$('spendPanel').closest('.spend-wrap').addEventListener('focusout', (e) => {
+  if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setSpendOpen(false);
 });
 window.addEventListener('spend', (e) => renderSpend(e.detail));
 $('settingsBtn').addEventListener('click', openSettings);

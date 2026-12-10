@@ -2,8 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>North Pole Noir</title>
+  <meta name="description" content="North Pole Noir: an AI whodunit in your browser. Five elf suspects, fifteen questions, one thief. Bring your own Anthropic or OpenAI key.">
+  <meta name="theme-color" content="#070b18">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='26' cy='26' r='16' fill='none' stroke='%23f4d35e' stroke-width='6'/%3E%3Cpath d='M38 38l18 18' stroke='%23f4d35e' stroke-width='8' stroke-linecap='round'/%3E%3Cpath d='M26 16v20M16 26h20M19 19l14 14M33 19L19 33' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Special+Elite&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
@@ -13,45 +17,54 @@
   <canvas id="snow" aria-hidden="true"></canvas>
 
   <header class="topbar">
-    <div class="brand">🕵️ North Pole <span>Noir</span></div>
-    <div class="hud">
+    <div class="brand"><span aria-hidden="true">🕵️</span> North Pole <span>Noir</span></div>
+    <div class="hud" role="group" aria-label="AI spend and settings">
       <div class="spend-wrap">
-        <button id="spendBtn" class="hud-btn" aria-expanded="false" aria-controls="spendPanel">💸 <span id="spendTotal">$0.0000</span> ▾</button>
-        <div id="spendPanel" class="spend-panel" hidden></div>
+        <button id="spendBtn" class="hud-btn" type="button" aria-expanded="false" aria-controls="spendPanel" aria-label="AI spend $0.0000, show details"><span aria-hidden="true">💸</span> <span id="spendTotal">$0.0000</span> <span aria-hidden="true">▾</span></button>
+        <div id="spendPanel" class="spend-panel" role="region" aria-label="AI spend details" hidden></div>
       </div>
-      <button id="settingsBtn" class="hud-btn" title="AI settings">⚙︎ <span id="providerLabel">No key</span></button>
+      <button id="settingsBtn" class="hud-btn" type="button" title="AI settings" aria-haspopup="dialog"><span aria-hidden="true">⚙︎</span> <span id="providerLabel">No key</span></button>
     </div>
+    <p id="spendAnnounce" role="status" aria-live="polite" aria-atomic="true" style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0"></p>
   </header>
 
-  <main id="app"></main>
+  <main id="app">
+    <noscript>
+      <section class="screen error">
+        <h2>JavaScript is off</h2>
+        <p class="error-msg">North Pole Noir runs entirely in your browser and needs JavaScript. Turn it on and reload to open a case.</p>
+      </section>
+    </noscript>
+  </main>
   <div id="fx" aria-live="polite"></div>
 
-  <dialog id="settings">
+  <dialog id="settings" aria-labelledby="settingsTitle">
     <form id="settingsForm" method="dialog">
-      <h2>🔑 Detective Credentials</h2>
+      <h2 id="settingsTitle"><span aria-hidden="true">🔑</span> Detective Credentials</h2>
       <label>Provider
         <select id="provider">
           <option value="anthropic">Anthropic (Claude)</option>
           <option value="openai">OpenAI</option>
         </select>
       </label>
-      <label>API key
+      <label><span id="apiKeyLabel">API key</span>
         <div class="row">
-          <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-...">
-          <button type="button" id="toggleKey" class="ghost">Show</button>
+          <input id="apiKey" name="apiKey" type="password" aria-labelledby="apiKeyLabel" aria-describedby="settingsMsg keyNote" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-...">
+          <button type="button" id="toggleKey" class="ghost" aria-pressed="false" aria-controls="apiKey" aria-label="Show API key">Show</button>
         </div>
       </label>
+      <p id="settingsMsg" class="error-msg" role="alert" hidden></p>
       <label>Model
         <select id="model"></select>
       </label>
       <div id="customModel" class="custom" hidden>
-        <label>Model id <input id="customId" placeholder="model-id"></label>
+        <label>Model id <input id="customId" placeholder="model-id" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <div class="row">
-          <label>$ / 1M input <input id="customIn" type="number" step="0.01" min="0" value="1"></label>
-          <label>$ / 1M output <input id="customOut" type="number" step="0.01" min="0" value="5"></label>
+          <label>$ / 1M input <input id="customIn" type="number" inputmode="decimal" step="0.01" min="0" value="1"></label>
+          <label>$ / 1M output <input id="customOut" type="number" inputmode="decimal" step="0.01" min="0" value="5"></label>
         </div>
       </div>
-      <p class="fine">Your key is kept in a cookie in this browser only, and goes straight from your browser to the provider. Don't use this on a shared computer.</p>
+      <p id="keyNote" class="fine">Your key is kept in a cookie in this browser only, and goes straight from your browser to the provider. Don't use this on a shared computer.</p>
       <div class="actions">
         <button type="button" id="forgetKey" class="ghost danger">Forget key</button>
         <button type="button" id="closeSettings" class="ghost">Cancel</button>
